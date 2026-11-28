@@ -12,16 +12,31 @@ namespace QuietNoize.SaveKit.Editor.Serialization
     [CustomPropertyDrawer(typeof(ComponentSerializerDefinition), true)]
     internal sealed class ComponentSerializerDefinitionDrawer : PropertyDrawer
     {
-        private const float Padding = 10f;
-        private const float Spacing = 5f;
+        private const float Padding = 6f;
+        private const float Spacing = 3f;
+        private const float RowSpacing = 1f;
+        private const float SectionGap = 7f;
+        private const float CardMargin = 1f;
 
-        private const float RemoveButtonWidth = 68f;
-        private const float HelpBoxHeight = 40f;
-        private const float TypeLabelWidth = 120f;
-        private const float MemberSpacing = 2f;
+        private const float RemoveButtonWidth = 58f;
+        private const float LocalNumberWidth = 34f;
+        private const float HelpBoxHeight = 32f;
+        private const float TypeLabelWidth = 100f;
+        private const float MembersLabelWidth = 130f;
+        private const float SelectAllWidth = 34f;
+        private const float SelectNoneWidth = 44f;
+        private const float EventsIndent = 14f;
 
         private static readonly Dictionary<EntityId, Dictionary<string, string>>
             s_filters = new();
+
+        private static readonly HashSet<string> s_expandedLoadEvents = new();
+        private static readonly HashSet<string> s_collapsedMembers = new();
+        private static readonly Dictionary<string, Type> s_typeCache = new();
+
+        private static GUIStyle s_sectionFoldoutStyle;
+        private static GUIStyle s_typeLabelStyle;
+        private static GUIStyle s_localNumberStyle;
 
         #region Property Height
 
@@ -31,66 +46,39 @@ namespace QuietNoize.SaveKit.Editor.Serialization
         {
             float lineHeight = EditorGUIUtility.singleLineHeight;
 
-            float height = Padding;
-
-            // Component selector.
-            height += lineHeight + Spacing;
+            // Card margin + padding + header.
+            float height = CardMargin * 2f + Padding + lineHeight;
 
             if (GetComponent(property) == null)
             {
-                height += HelpBoxHeight + Padding;
+                height += Spacing + HelpBoxHeight + Padding;
                 return height;
             }
 
-            // Local Number.
-            height += lineHeight + Spacing;
-
-            // Custom Definition Settings.
+            // Custom definition settings.
             List<SerializedProperty> customProperties =
                 GetCustomProperties(property);
 
             if (customProperties.Count > 0)
             {
-                height += lineHeight + Spacing;
+                height += SectionGap;
 
                 foreach (SerializedProperty customProperty in customProperties)
                 {
                     height += EditorGUI.GetPropertyHeight(
                         customProperty,
                         true
-                    ) + Spacing;
+                    ) + RowSpacing;
                 }
             }
 
-            // Separation before Members.
-            height += Spacing;
+            // Members.
+            height += SectionGap;
+            height += GetMembersHeight(property);
 
-            SerializedProperty membersProperty =
-                property.FindPropertyRelative("m_members");
-
-            if (membersProperty == null || !membersProperty.isArray)
-            {
-                height += HelpBoxHeight + Padding;
-                return height;
-            }
-
-            // Members header, filter and selection buttons.
-            height += (lineHeight + Spacing) * 3f;
-
-            int visibleCount = GetVisibleMemberCount(
-                membersProperty,
-                GetFilter(property)
-            );
-
-            if (visibleCount == 0)
-            {
-                height += HelpBoxHeight;
-            }
-            else
-            {
-                height += visibleCount *
-                          (lineHeight + MemberSpacing);
-            }
+            // Load events.
+            height += SectionGap;
+            height += GetLoadEventsHeight(property);
 
             height += Padding;
 
@@ -108,6 +96,9 @@ namespace QuietNoize.SaveKit.Editor.Serialization
         {
             EditorGUI.BeginProperty(position, label, property);
 
+            position.y += CardMargin;
+            position.height -= CardMargin * 2f;
+
             DrawCardBackground(position);
 
             Rect content = new Rect(
@@ -118,30 +109,25 @@ namespace QuietNoize.SaveKit.Editor.Serialization
             );
 
             float lineHeight = EditorGUIUtility.singleLineHeight;
-
             Component component = GetComponent(property);
 
-            SerializedProperty componentProperty =
-                property.FindPropertyRelative("m_component");
-
-            bool removeRequested = DrawComponentSelector(
+            bool removeRequested = DrawHeader(
                 new Rect(
                     content.x,
                     content.y,
                     content.width,
                     lineHeight
                 ),
-                property,
-                componentProperty,
-                component
+                component,
+                property.FindPropertyRelative("m_localNumber")
             );
 
-            content.y += lineHeight + Spacing;
-
-            component = GetComponent(property);
+            content.y += lineHeight;
 
             if (component == null)
             {
+                content.y += Spacing;
+
                 EditorGUI.HelpBox(
                     new Rect(
                         content.x,
@@ -149,8 +135,8 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                         content.width,
                         HelpBoxHeight
                     ),
-                    "Select a component to configure its serializer definition.",
-                    MessageType.Info
+                    "The referenced component is missing.",
+                    MessageType.Warning
                 );
 
                 EditorGUI.EndProperty();
@@ -161,30 +147,23 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                 return;
             }
 
-            DrawLocalNumber(
-                new Rect(
-                    content.x,
-                    content.y,
-                    content.width,
-                    lineHeight
-                ),
-                property.FindPropertyRelative("m_localNumber")
-            );
+            if (GetCustomProperties(property).Count > 0)
+            {
+                content.y = DrawSeparatorAndAdvance(content);
+                content.y = DrawCustomProperties(content, property);
+            }
 
-            content.y += lineHeight + Spacing;
+            content.y = DrawSeparatorAndAdvance(content);
 
-            content.y = DrawCustomProperties(
-                content,
-                property
-            );
-
-            content.y += Spacing;
-
-            DrawMembers(
+            content.y = DrawMembers(
                 content,
                 property.FindPropertyRelative("m_members"),
                 property
             );
+
+            content.y = DrawSeparatorAndAdvance(content);
+
+            DrawLoadEvents(content, property);
 
             EditorGUI.EndProperty();
 
@@ -201,120 +180,118 @@ namespace QuietNoize.SaveKit.Editor.Serialization
             );
         }
 
+        private static float DrawSeparatorAndAdvance(Rect content)
+        {
+            if (Event.current.type == EventType.Repaint)
+            {
+                Color color = EditorGUIUtility.isProSkin
+                    ? new Color(1f, 1f, 1f, 0.08f)
+                    : new Color(0f, 0f, 0f, 0.12f);
+
+                EditorGUI.DrawRect(
+                    new Rect(
+                        content.x,
+                        content.y + Mathf.Floor(SectionGap * 0.5f),
+                        content.width,
+                        1f
+                    ),
+                    color
+                );
+            }
+
+            return content.y + SectionGap;
+        }
+
+        private static void EnsureStyles()
+        {
+            if (s_sectionFoldoutStyle == null)
+            {
+                s_sectionFoldoutStyle = new GUIStyle(EditorStyles.foldout)
+                {
+                    fontStyle = FontStyle.Bold,
+                    padding = new RectOffset(0, 0, 0, 0),
+                    margin = new RectOffset(0, 0, 0, 0)
+                };
+            }
+
+            if (s_typeLabelStyle == null)
+            {
+                s_typeLabelStyle = EditorStyles.miniLabel;
+            }
+
+            s_localNumberStyle = new GUIStyle(EditorStyles.miniLabel)
+            {
+                alignment = TextAnchor.MiddleRight
+            };
+        }
+
         #endregion
 
-        #region Component Selector
+        #region Header (Component + Local Number + Remove)
 
-        private bool DrawComponentSelector(
+        private static bool DrawHeader(
             Rect position,
-            SerializedProperty definitionProperty,
-            SerializedProperty componentProperty,
-            Component currentComponent)
+            Component component,
+            SerializedProperty localNumberProperty)
         {
-            Rect popupRect = new Rect(
-                position.x,
-                position.y,
-                position.width - RemoveButtonWidth - Spacing,
-                position.height
-            );
+            EnsureStyles();
 
             Rect removeRect = new Rect(
-                popupRect.xMax + Spacing,
+                position.xMax - RemoveButtonWidth,
                 position.y,
                 RemoveButtonWidth,
                 position.height
             );
 
-            if (componentProperty == null)
+            float numberWidth = localNumberProperty != null
+                ? LocalNumberWidth
+                : 0f;
+
+            Rect numberRect = new Rect(
+                removeRect.x - Spacing - numberWidth,
+                position.y,
+                numberWidth,
+                position.height
+            );
+
+            Rect componentRect = new Rect(
+                position.x,
+                position.y,
+                Mathf.Max(
+                    0f,
+                    numberRect.x - Spacing - position.x
+                ),
+                position.height
+            );
+
+            GUIContent componentContent = GetComponentContent(component);
+
+            Vector2 previousIconSize = EditorGUIUtility.GetIconSize();
+            EditorGUIUtility.SetIconSize(new Vector2(16f, 16f));
+
+            EditorGUI.LabelField(
+                componentRect,
+                componentContent,
+                EditorStyles.boldLabel
+            );
+
+            EditorGUIUtility.SetIconSize(previousIconSize);
+
+            if (localNumberProperty != null &&
+                localNumberProperty.propertyType == SerializedPropertyType.Integer)
             {
                 EditorGUI.LabelField(
-                    popupRect,
-                    "Component",
-                    "Missing component reference."
+                    numberRect,
+                    new GUIContent(
+                        $"#{localNumberProperty.intValue}",
+                        "Local Number: unique number among serialized components of the same type."
+                    ),
+                    s_localNumberStyle
                 );
-            }
-            else
-            {
-                SerializedProperty definitions =
-                    GetDefinitionsArray(
-                        definitionProperty,
-                        out int currentIndex
-                    );
-
-                GameObject gameObject =
-                    definitionProperty.serializedObject.targetObject
-                        is GameObjectSaveHandler handler
-                        ? handler.gameObject
-                        : currentComponent != null
-                            ? currentComponent.gameObject
-                            : null;
-
-                List<Component> availableComponents =
-                    ComponentSerializerDefinitionEditorUtility
-                        .GetAvailableComponents(
-                            gameObject,
-                            definitions,
-                            currentIndex,
-                            currentComponent
-                        );
-
-                var options = new List<string>
-                {
-                    "— Select Component —"
-                };
-
-                foreach (Component component in availableComponents)
-                {
-                    options.Add(
-                        ComponentSerializerDefinitionEditorUtility
-                            .GetComponentDisplayName(
-                                component,
-                                availableComponents
-                            )
-                    );
-                }
-
-                int selectedIndex = currentComponent == null
-                    ? 0
-                    : availableComponents.IndexOf(currentComponent) + 1;
-
-                selectedIndex = Mathf.Clamp(
-                    selectedIndex,
-                    0,
-                    options.Count - 1
-                );
-
-                EditorGUI.BeginChangeCheck();
-
-                int newIndex = EditorGUI.Popup(
-                    popupRect,
-                    "Component",
-                    selectedIndex,
-                    options.ToArray()
-                );
-
-                if (EditorGUI.EndChangeCheck() &&
-                    newIndex > 0 &&
-                    newIndex != selectedIndex)
-                {
-                    ChangeComponent(
-                        definitionProperty,
-                        componentProperty,
-                        currentComponent,
-                        availableComponents[newIndex - 1],
-                        definitions,
-                        currentIndex
-                    );
-                }
             }
 
             Color previousColor = GUI.backgroundColor;
-
-            GUI.backgroundColor = new Color(
-                0.85f,
-                0.35f,
-                0.35f
-            );
+            GUI.backgroundColor = new Color(0.85f, 0.35f, 0.35f);
 
             bool removeRequested = GUI.Button(
                 removeRect,
@@ -327,84 +304,33 @@ namespace QuietNoize.SaveKit.Editor.Serialization
             return removeRequested;
         }
 
-        private void ChangeComponent(
-            SerializedProperty definitionProperty,
-            SerializedProperty componentProperty,
-            Component currentComponent,
-            Component selectedComponent,
-            SerializedProperty definitions,
-            int currentIndex)
+        private static GUIContent GetComponentContent(Component component)
         {
-            if (selectedComponent == null ||
-                selectedComponent == currentComponent)
+            if (component == null)
+                return new GUIContent("Missing Component");
+
+            GUIContent objectContent = EditorGUIUtility.ObjectContent(
+                component,
+                component.GetType()
+            );
+
+            Component[] sameTypeComponents =
+                component.GetComponents(component.GetType());
+
+            string componentName = component.GetType().Name;
+
+            if (sameTypeComponents.Length > 1)
             {
-                return;
-            }
-
-            Type selectedType = selectedComponent.GetType();
-
-            // Switching between instances of the same type
-            // does not require recreating the definition.
-            if (currentComponent != null &&
-                currentComponent.GetType() == selectedType)
-            {
-                componentProperty.objectReferenceValue =
-                    selectedComponent;
-
-                return;
-            }
-
-            if (!ComponentSerializerDefinitionEditorUtility
-                .CanCreateDefinition(selectedType))
-            {
-                return;
-            }
-
-            uint localNumber =
-                ComponentSerializerDefinitionEditorUtility.GetNextLocalNumber(
-                    definitions,
-                    selectedType,
-                    currentIndex
+                int componentIndex = Array.IndexOf(
+                    sameTypeComponents,
+                    component
                 );
 
-            ComponentSerializerDefinition definition =
-                ComponentSerializerDefinitionEditorUtility.CreateDefinition(
-                    selectedComponent,
-                    localNumber
-                );
-
-            if (definition == null)
-            {
-                Debug.LogWarning(
-                    $"Unable to create a serializer definition for " +
-                    $"'{selectedType.FullName}'.",
-                    selectedComponent
-                );
-
-                return;
+                componentName +=
+                    $" [{componentIndex + 1}/{sameTypeComponents.Length}]";
             }
 
-            definitionProperty.managedReferenceValue = definition;
-        }
-
-        private static void DrawLocalNumber(
-            Rect position,
-            SerializedProperty property)
-        {
-            if (property == null)
-                return;
-
-            using (new EditorGUI.DisabledScope(true))
-            {
-                EditorGUI.PropertyField(
-                    position,
-                    property,
-                    new GUIContent(
-                        "Local Number",
-                        "Unique number among serialized components of the same type."
-                    )
-                );
-            }
+            return new GUIContent(componentName, objectContent.image);
         }
 
         #endregion
@@ -417,22 +343,6 @@ namespace QuietNoize.SaveKit.Editor.Serialization
         {
             List<SerializedProperty> properties =
                 GetCustomProperties(definitionProperty);
-
-            if (properties.Count == 0)
-                return position.y;
-
-            EditorGUI.LabelField(
-                new Rect(
-                    position.x,
-                    position.y,
-                    position.width,
-                    EditorGUIUtility.singleLineHeight
-                ),
-                "Definition Settings",
-                EditorStyles.boldLabel
-            );
-
-            position.y += EditorGUIUtility.singleLineHeight + Spacing;
 
             foreach (SerializedProperty property in properties)
             {
@@ -452,7 +362,7 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                     true
                 );
 
-                position.y += propertyHeight + Spacing;
+                position.y += propertyHeight + RowSpacing;
             }
 
             return position.y;
@@ -478,7 +388,9 @@ namespace QuietNoize.SaveKit.Editor.Serialization
 
                 if (iterator.name == "m_component" ||
                     iterator.name == "m_members" ||
-                    iterator.name == "m_localNumber")
+                    iterator.name == "m_localNumber" ||
+                    iterator.name == "m_onPreLoad" ||
+                    iterator.name == "m_onPostLoad")
                 {
                     continue;
                 }
@@ -493,88 +405,156 @@ namespace QuietNoize.SaveKit.Editor.Serialization
 
         #region Members
 
-        private void DrawMembers(
+        private static float GetMembersHeight(
+            SerializedProperty definitionProperty)
+        {
+            float lineHeight = EditorGUIUtility.singleLineHeight;
+
+            SerializedProperty membersProperty =
+                definitionProperty.FindPropertyRelative("m_members");
+
+            if (membersProperty == null || !membersProperty.isArray)
+                return lineHeight;
+
+            // Header row (foldout + filter + buttons).
+            float height = lineHeight;
+
+            if (s_collapsedMembers.Contains(GetKey(definitionProperty)))
+                return height;
+
+            height += Spacing;
+
+            int visibleCount = GetVisibleMemberCount(
+                membersProperty,
+                GetFilter(definitionProperty)
+            );
+
+            height += visibleCount == 0
+                ? lineHeight
+                : visibleCount * (lineHeight + RowSpacing) - RowSpacing;
+
+            return height;
+        }
+
+        private static float DrawMembers(
             Rect position,
             SerializedProperty membersProperty,
             SerializedProperty definitionProperty)
         {
-            if (membersProperty == null || !membersProperty.isArray)
-            {
-                EditorGUI.HelpBox(
-                    new Rect(
-                        position.x,
-                        position.y,
-                        position.width,
-                        HelpBoxHeight
-                    ),
-                    "Member definitions were not found.",
-                    MessageType.Error
-                );
-
-                return;
-            }
+            EnsureStyles();
 
             float lineHeight = EditorGUIUtility.singleLineHeight;
 
-            EditorGUI.LabelField(
-                new Rect(
-                    position.x,
-                    position.y,
-                    position.width,
-                    lineHeight
-                ),
-                "Members to Save",
-                EditorStyles.boldLabel
+            if (membersProperty == null || !membersProperty.isArray)
+            {
+                EditorGUI.LabelField(
+                    new Rect(position.x, position.y, position.width, lineHeight),
+                    "Member definitions were not found.",
+                    EditorStyles.miniLabel
+                );
+
+                return position.y + lineHeight;
+            }
+
+            string key = GetKey(definitionProperty);
+            bool expanded = !s_collapsedMembers.Contains(key);
+
+            GetSelectionCounts(
+                membersProperty,
+                out int selectedCount,
+                out int totalCount
             );
 
-            position.y += lineHeight + Spacing;
+            // ---- Header row: [▼ Members (x/y)] [filter] [All] [None] ----
+
+            float foldoutWidth = expanded
+                ? Mathf.Min(MembersLabelWidth, position.width * 0.4f)
+                : position.width;
+
+            Rect foldoutRect = new Rect(
+                position.x,
+                position.y,
+                foldoutWidth,
+                lineHeight
+            );
+
+            if (GUI.Button(
+                foldoutRect,
+                $"{(expanded ? "▼" : "▶")} Members ({selectedCount}/{totalCount})",
+                s_sectionFoldoutStyle))
+            {
+                expanded = !expanded;
+
+                if (expanded)
+                    s_collapsedMembers.Remove(key);
+                else
+                    s_collapsedMembers.Add(key);
+
+                GUIUtility.ExitGUI();
+            }
+
+            if (!expanded)
+                return position.y + lineHeight;
+
+            float buttonsWidth = SelectAllWidth + SelectNoneWidth;
+
+            Rect noneRect = new Rect(
+                position.xMax - SelectNoneWidth,
+                position.y,
+                SelectNoneWidth,
+                lineHeight
+            );
+
+            Rect allRect = new Rect(
+                noneRect.x - SelectAllWidth,
+                position.y,
+                SelectAllWidth,
+                lineHeight
+            );
+
+            Rect filterRect = new Rect(
+                foldoutRect.xMax + Spacing,
+                position.y + 1f,
+                Mathf.Max(
+                    20f,
+                    position.width - foldoutWidth - buttonsWidth - Spacing * 2f
+                ),
+                lineHeight - 1f
+            );
 
             string filter = GetFilter(definitionProperty);
 
-            filter = EditorGUI.TextField(
-                new Rect(
-                    position.x,
-                    position.y,
-                    position.width,
-                    lineHeight
-                ),
-                "Filter",
-                filter
+            string newFilter = EditorGUI.TextField(
+                filterRect,
+                filter,
+                EditorStyles.toolbarSearchField
             );
 
-            SetFilter(definitionProperty, filter);
-
-            position.y += lineHeight + Spacing;
-
-            float buttonWidth = (position.width - Spacing) / 2f;
+            if (newFilter != filter)
+            {
+                filter = newFilter;
+                SetFilter(definitionProperty, filter);
+            }
 
             if (GUI.Button(
-                new Rect(
-                    position.x,
-                    position.y,
-                    buttonWidth,
-                    lineHeight
-                ),
-                "Select All",
+                allRect,
+                new GUIContent("All", "Select All"),
                 EditorStyles.miniButtonLeft))
             {
                 SetAllMembersSelected(membersProperty, true);
             }
 
             if (GUI.Button(
-                new Rect(
-                    position.x + buttonWidth + Spacing,
-                    position.y,
-                    buttonWidth,
-                    lineHeight
-                ),
-                "Deselect All",
+                noneRect,
+                new GUIContent("None", "Deselect All"),
                 EditorStyles.miniButtonRight))
             {
                 SetAllMembersSelected(membersProperty, false);
             }
 
             position.y += lineHeight + Spacing;
+
+            // ---- Member rows ----
 
             bool anyShown = false;
 
@@ -599,14 +579,13 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                     continue;
                 }
 
-                string memberName = nameProperty.stringValue;
+                Type memberType = GetCachedType(typeProperty.stringValue);
 
-                Type memberType = Type.GetType(
-                    typeProperty.stringValue
-                );
-
-                if (!MatchesFilter(memberName, memberType, filter))
+                if (!MatchesFilter(nameProperty.stringValue, memberType, filter))
                     continue;
+
+                if (anyShown)
+                    position.y += RowSpacing;
 
                 anyShown = true;
 
@@ -623,24 +602,23 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                     memberType
                 );
 
-                position.y += lineHeight + MemberSpacing;
+                position.y += lineHeight;
             }
 
             if (!anyShown)
             {
-                EditorGUI.HelpBox(
-                    new Rect(
-                        position.x,
-                        position.y,
-                        position.width,
-                        HelpBoxHeight
-                    ),
+                EditorGUI.LabelField(
+                    new Rect(position.x, position.y, position.width, lineHeight),
                     string.IsNullOrEmpty(filter)
                         ? "This component has no serializable members."
                         : "No members match your search.",
-                    MessageType.Info
+                    EditorStyles.miniLabel
                 );
+
+                position.y += lineHeight;
             }
+
+            return position.y;
         }
 
         private static void DrawMemberToggle(
@@ -652,41 +630,35 @@ namespace QuietNoize.SaveKit.Editor.Serialization
         {
             string memberName = nameProperty.stringValue;
 
+            // Subtle highlight for selected rows.
+            if (selectedProperty.boolValue &&
+                Event.current.type == EventType.Repaint)
+            {
+                Color tint = EditorGUIUtility.isProSkin
+                    ? new Color(0.35f, 0.8f, 0.4f, 0.16f)
+                    : new Color(0.25f, 0.7f, 0.3f, 0.2f);
+
+                EditorGUI.DrawRect(position, tint);
+            }
+
             float typeWidth = Mathf.Min(
                 TypeLabelWidth,
-                position.width * 0.4f
+                position.width * 0.35f
+            );
+
+            Rect toggleRect = new Rect(
+                position.x + 2f,
+                position.y,
+                position.width - typeWidth - Spacing - 2f,
+                position.height
             );
 
             Rect typeRect = new Rect(
-                position.x,
+                position.xMax - typeWidth - 2f,
                 position.y,
                 typeWidth,
                 position.height
             );
-
-            Rect toggleRect = new Rect(
-                typeRect.xMax + Spacing,
-                position.y,
-                position.width - typeWidth - Spacing,
-                position.height
-            );
-
-            EditorGUI.LabelField(
-                typeRect,
-                memberType != null
-                    ? GetFriendlyTypeName(memberType)
-                    : "Unknown",
-                EditorStyles.miniLabel
-            );
-
-            Color previousColor = GUI.backgroundColor;
-
-            if (selectedProperty.boolValue)
-            {
-                GUI.backgroundColor = EditorGUIUtility.isProSkin
-                    ? new Color(0.65f, 0.9f, 0.65f)
-                    : new Color(0.8f, 1f, 0.8f);
-            }
 
             selectedProperty.boolValue = EditorGUI.ToggleLeft(
                 toggleRect,
@@ -697,7 +669,13 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                 selectedProperty.boolValue
             );
 
-            GUI.backgroundColor = previousColor;
+            GUI.Label(
+                typeRect,
+                memberType != null
+                    ? GetFriendlyTypeName(memberType)
+                    : "Unknown",
+                s_typeLabelStyle
+            );
         }
 
         private static void SetAllMembersSelected(
@@ -714,6 +692,25 @@ namespace QuietNoize.SaveKit.Editor.Serialization
 
                 if (selectedProperty != null)
                     selectedProperty.boolValue = selected;
+            }
+        }
+
+        private static void GetSelectionCounts(
+            SerializedProperty membersProperty,
+            out int selected,
+            out int total)
+        {
+            selected = 0;
+            total = membersProperty.arraySize;
+
+            for (int i = 0; i < total; i++)
+            {
+                SerializedProperty selectedProperty = membersProperty
+                    .GetArrayElementAtIndex(i)
+                    .FindPropertyRelative("m_isSelected");
+
+                if (selectedProperty != null && selectedProperty.boolValue)
+                    selected++;
             }
         }
 
@@ -734,12 +731,18 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                 SerializedProperty typeProperty =
                     member.FindPropertyRelative("m_memberType");
 
-                if (nameProperty == null || typeProperty == null)
-                    continue;
+                SerializedProperty selectedProperty =
+                    member.FindPropertyRelative("m_isSelected");
 
-                Type memberType = Type.GetType(
-                    typeProperty.stringValue
-                );
+                // Must mirror the checks in DrawMembers.
+                if (nameProperty == null ||
+                    typeProperty == null ||
+                    selectedProperty == null)
+                {
+                    continue;
+                }
+
+                Type memberType = GetCachedType(typeProperty.stringValue);
 
                 if (MatchesFilter(
                     nameProperty.stringValue,
@@ -773,6 +776,154 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                 ) >= 0;
 
             return matchesName || matchesType;
+        }
+
+        private static Type GetCachedType(string typeName)
+        {
+            if (string.IsNullOrEmpty(typeName))
+                return null;
+
+            if (s_typeCache.TryGetValue(typeName, out Type type))
+                return type;
+
+            type = Type.GetType(typeName);
+            s_typeCache[typeName] = type;
+
+            return type;
+        }
+
+        #endregion
+
+        #region Load Events
+
+        private static void DrawLoadEvents(
+            Rect position,
+            SerializedProperty definitionProperty)
+        {
+            EnsureStyles();
+
+            float lineHeight = EditorGUIUtility.singleLineHeight;
+
+            string key = GetKey(definitionProperty);
+            bool expanded = s_expandedLoadEvents.Contains(key);
+
+            bool clicked = GUI.Button(
+                new Rect(
+                    position.x,
+                    position.y,
+                    position.width,
+                    lineHeight
+                ),
+                expanded ? "▼ Load Events" : "▶ Load Events",
+                s_sectionFoldoutStyle
+            );
+
+            if (clicked)
+            {
+                expanded = !expanded;
+
+                if (expanded)
+                    s_expandedLoadEvents.Add(key);
+                else
+                    s_expandedLoadEvents.Remove(key);
+
+                GUIUtility.ExitGUI();
+            }
+
+            if (!expanded)
+                return;
+
+            position.y += lineHeight;
+
+            position.x += EventsIndent;
+            position.width -= EventsIndent;
+
+            DrawEvent(
+                ref position,
+                definitionProperty.FindPropertyRelative("m_onPreLoad"),
+                "On Pre Load"
+            );
+
+            DrawEvent(
+                ref position,
+                definitionProperty.FindPropertyRelative("m_onPostLoad"),
+                "On Post Load"
+            );
+        }
+
+        private static float GetLoadEventsHeight(
+            SerializedProperty definitionProperty)
+        {
+            float height = EditorGUIUtility.singleLineHeight;
+
+            if (!s_expandedLoadEvents.Contains(GetKey(definitionProperty)))
+                return height;
+
+            SerializedProperty preLoadEvent =
+                definitionProperty.FindPropertyRelative("m_onPreLoad");
+
+            SerializedProperty postLoadEvent =
+                definitionProperty.FindPropertyRelative("m_onPostLoad");
+
+            if (preLoadEvent != null)
+            {
+                height += Spacing + EditorGUI.GetPropertyHeight(
+                    preLoadEvent,
+                    true
+                );
+            }
+
+            if (postLoadEvent != null)
+            {
+                height += Spacing + EditorGUI.GetPropertyHeight(
+                    postLoadEvent,
+                    true
+                );
+            }
+
+            return height;
+        }
+
+        private static void DrawEvent(
+            ref Rect position,
+            SerializedProperty eventProperty,
+            string label)
+        {
+            if (eventProperty == null)
+                return;
+
+            position.y += Spacing;
+
+            float height = EditorGUI.GetPropertyHeight(
+                eventProperty,
+                true
+            );
+
+            EditorGUI.PropertyField(
+                new Rect(
+                    position.x,
+                    position.y,
+                    position.width,
+                    height
+                ),
+                eventProperty,
+                new GUIContent(label),
+                true
+            );
+
+            position.y += height;
+        }
+
+        private static string GetKey(SerializedProperty property)
+        {
+            UnityEngine.Object targetObject =
+                property.serializedObject.targetObject;
+
+            string targetId = targetObject != null
+                ? targetObject.GetEntityId().ToString()
+                : "0";
+
+            return $"{targetId}:{property.propertyPath}";
         }
 
         #endregion
@@ -857,18 +1008,6 @@ namespace QuietNoize.SaveKit.Editor.Serialization
             definitionProperty.serializedObject.ApplyModifiedProperties();
 
             GUIUtility.ExitGUI();
-        }
-
-        private static SerializedProperty GetDefinitionsArray(
-            SerializedProperty definitionProperty,
-            out int index)
-        {
-            return TryGetDefinitionsArray(
-                definitionProperty,
-                out SerializedProperty definitions,
-                out index)
-                ? definitions
-                : null;
         }
 
         private static bool TryGetDefinitionsArray(

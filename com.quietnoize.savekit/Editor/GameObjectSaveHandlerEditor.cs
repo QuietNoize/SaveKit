@@ -36,6 +36,8 @@ namespace QuietNoize.SaveKit.Editor
 
             m_prefabPath = serializedObject.FindProperty("m_prefabPath");
             m_order = serializedObject.FindProperty("m_order");
+
+            RefreshComponentDefinitions();
         }
 
         public override void OnInspectorGUI()
@@ -291,6 +293,33 @@ namespace QuietNoize.SaveKit.Editor
             }
 
             DrawAddComponentControl();
+        }
+
+        private void RefreshComponentDefinitions()
+        {
+            if (m_componentDefinitions == null ||
+                !m_componentDefinitions.isArray)
+            {
+                return;
+            }
+
+            serializedObject.Update();
+
+            for (int i = 0; i < m_componentDefinitions.arraySize; i++)
+            {
+                SerializedProperty element =
+                    m_componentDefinitions.GetArrayElementAtIndex(i);
+
+                if (element.managedReferenceValue is
+                    ComponentSerializerDefinition definition)
+                {
+                    definition.RefreshMembers();
+                }
+            }
+
+            serializedObject.ApplyModifiedProperties();
+
+            EditorUtility.SetDirty(target);
         }
 
         #endregion

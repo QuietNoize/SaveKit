@@ -1,11 +1,9 @@
 namespace QuietNoize.SaveKit.Internal.Serialization
 {
-    using UnityEngine.Scripting.APIUpdating;
     using System;
     using System.Reflection;
     using UnityEngine;
 
-    [MovedFrom(true, sourceNamespace: "QuietNoize.SaveKit.Serialization")]
     [Serializable]
     internal sealed class SerializedValue
     {

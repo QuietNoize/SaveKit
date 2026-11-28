@@ -157,20 +157,11 @@ namespace QuietNoize.SaveKit
                 }
 
                 assignedComponents.Add(component);
-
                 componentSerializer.OverrideComponent(component);
 
-                if (component is IPreLoadHandler preLoadHandler)
-                {
-                    preLoadHandler.OnPreLoad();
-                }
-
+                componentSerializer.OnPreLoad();
                 componentSerializer.ApplySnapshot(snapshot);
-
-                if (component is IPostLoadHandler postLoadHandler)
-                {
-                    postLoadHandler.OnPostLoad();
-                }
+                componentSerializer.OnPostLoad();
             }
         }
 

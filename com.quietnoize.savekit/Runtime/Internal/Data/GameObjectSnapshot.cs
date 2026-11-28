@@ -1,13 +1,11 @@
 namespace QuietNoize.SaveKit.Internal.Data
 {
-    using UnityEngine.Scripting.APIUpdating;
     using System;
     using UnityEngine;
 
     /// <summary>
     /// Represents a snapshot of a GameObject's state and its serialized component fields.
     /// </summary>
-    [MovedFrom(true, sourceNamespace: "QuietNoize.SaveKit.Data")]
     [Serializable]
     internal struct GameObjectSnapshot
     {

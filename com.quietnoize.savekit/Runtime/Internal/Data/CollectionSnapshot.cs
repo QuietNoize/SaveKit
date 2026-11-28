@@ -1,12 +1,10 @@
 namespace QuietNoize.SaveKit.Internal.Data
 {
-    using UnityEngine.Scripting.APIUpdating;
     using QuietNoize.SaveKit.Internal.Serialization;
     using System;
     using System.Collections;
     using UnityEngine;
 
-    [MovedFrom(true, sourceNamespace: "QuietNoize.SaveKit.Data")]
     [Serializable]
     internal sealed class CollectionSnapshot : MemberSnapshotBase
     {

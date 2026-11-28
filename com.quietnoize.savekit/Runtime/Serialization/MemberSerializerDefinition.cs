@@ -11,7 +11,7 @@ namespace QuietNoize.SaveKit.Serialization
     /// specifying its name, type, and default selection state.
     /// </summary>
     [Serializable]
-    public struct MemberSerializerDefinition
+    public sealed class MemberSerializerDefinition
     {
         private static readonly BindingFlags FieldFlags =
             BindingFlags.Instance |
@@ -98,6 +98,11 @@ namespace QuietNoize.SaveKit.Serialization
                 m_name,
                 MemberType
             );
+        }
+
+        internal void SetSelected(bool isSelected)
+        {
+            m_isSelected = isSelected;
         }
     }
 }

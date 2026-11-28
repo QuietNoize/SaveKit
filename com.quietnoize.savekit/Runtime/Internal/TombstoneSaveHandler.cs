@@ -1,12 +1,10 @@
 namespace QuietNoize.SaveKit.Internal
 {
-    using UnityEngine.Scripting.APIUpdating;
     using QuietNoize.SaveKit.Internal.Data;
     using UnityEngine;
     using System;
     using QuietNoize.SaveKit.Identification;
 
-    [MovedFrom(true, sourceNamespace: "QuietNoize.SaveKit.Components")]
     [AddComponentMenu(""), DisallowMultipleComponent]
     internal sealed class TombstoneSaveHandler : SaveHandlerBase
     {

@@ -1,10 +1,8 @@
 namespace QuietNoize.SaveKit.Internal.Data
 {
-    using UnityEngine.Scripting.APIUpdating;
     using System;
     using UnityEngine;
 
-    [MovedFrom(true, sourceNamespace: "QuietNoize.SaveKit.Data")]
     [Serializable]
     internal struct ComponentSnapshot
     {

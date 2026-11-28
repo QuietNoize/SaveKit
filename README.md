@@ -1,10 +1,11 @@
 # QuietNoize's SaveKit for Unity
 
-A save system for Unity that stores the state of your scenes: which objects exist, which were destroyed, and the values of the components you choose. Everything is configured in the Inspector, with no save-data classes to write.
+A save system for Unity that stores the state of your scenes: which objects exist, which were destroyed, their active/enabled states, and the values of the components you choose. Everything is configured in the Inspector, with no save-data classes to write.
 
 - Scene state is saved and restored automatically on scene transitions
-- Per-component, per-field selection of what gets saved
+- Per-component, per-field selection of what gets saved (including multiple components of the same type)
 - Destroyed and runtime-spawned objects are tracked
+- Per-component `On Pre Load` / `On Post Load` UnityEvents and script callbacks
 - Custom serializer definitions for components that need special handling
 - Async API with progress callbacks
 
@@ -33,17 +34,20 @@ Or add to `Packages/manifest.json`:
 For every object whose state you want to save:
 
 1. Add **SaveKit → GameObject Save Handler**.
-2. Add an identifier (the **+** button next to *Identifier*, or add the component manually):
+2. Under **General Settings**, add an **Identifier** (click **+** next to *Identifier*, or add the component manually):
    - **Guid Identifier**: globally unique, the default choice for scene objects.
    - **String Identifier**: based on the object name (`Chest`, `Chest (1)`, …).
-3. In **Components to Save**, click **+ Add Component** and tick the fields you want to persist. `Transform` is supported out of the box. Any `MonoBehaviour` works too.
-4. *(Optional)* Set **Load Order**. Objects are processed in ascending order, so lower values go first.
+3. *(Optional)* Set **Load Order**. Objects are processed in ascending order, so lower values go first.
+4. Under **Components to Save**, click **+ Add Component** and tick the members you want to persist (use the search bar or **All** / **None** buttons to filter and toggle fields).
+   - `Transform` is supported out of the box, and any `MonoBehaviour` works automatically.
+   - Multiple components of the same type on a single `GameObject` are supported and tracked by local number (`#0`, `#1`, …).
+   - `GameObject.activeSelf` and component `enabled` state (`Behaviour`, `Renderer`, `Collider`) are saved and restored automatically.
 
 ### Objects spawned at runtime
 
-To recreate an object after loading (or after it was in another scene), set its **Prefab** in the handler. The prefab **must be inside a `Resources` folder**. The `Resources` path is filled in automatically.
+To recreate an object after loading (or after it was in another scene), assign its **Prefab** under **Prefab Settings**. The prefab **must be located inside an `Assets/Resources` folder**; its `Resources` path is filled in automatically.
 
-For prefabs with a Guid Identifier, enable **Unique Instance** on the identifier so each instance receives its own ID.
+For prefabs with a **Guid Identifier**, enable **Unique Instance** on the identifier so each instance receives its own ID.
 
 ## Usage
 
@@ -121,7 +125,10 @@ Objects in `DontDestroyOnLoad` are saved and restored as well.
 
 ### Load hooks
 
-Implement these on any saved component to react to loading:
+You can react to loading either in the Inspector or in code:
+
+- **Inspector:** Expand **Load Events** on any component card in `GameObjectSaveHandler` to wire up **On Pre Load** and **On Post Load** `UnityEvent` callbacks.
+- **Code:** Implement `IPreLoadHandler` and/or `IPostLoadHandler` on any saved component:
 
 ```csharp
 using QuietNoize.SaveKit;
@@ -149,7 +156,7 @@ if (IdentifierBase.TryGetIdentifierById<IdentifierBase>(id, out var identifier))
 
 ## Custom serialization
 
-By default, a component's serializable fields (public, `[SerializeField]`, `[SerializeReference]`) are listed in the Inspector and you pick which ones to save. To control the list yourself, for example to include properties, derive from `ComponentSerializerDefinition<T>`:
+By default, a `MonoBehaviour`'s serializable fields (public, `[SerializeField]`, `[SerializeReference]`) are listed in the Inspector and you pick which ones to save. To support built-in Unity components or control the member list yourself (for example, to include properties), derive from `ComponentSerializerDefinition<T>`:
 
 ```csharp
 using QuietNoize.SaveKit.Serialization;
@@ -168,15 +175,15 @@ public class RigidbodySerializerDefinition : ComponentSerializerDefinition<Rigid
 }
 ```
 
-The definition is found automatically. Nothing needs to be registered. Properties must have both a getter and a setter. Members can be pre-selected via `isSelected`.
+The definition is discovered automatically—nothing needs to be registered. Properties must have both an instance getter and setter. Members can be pre-selected via `isSelected`, and any serialized fields you add to your `ComponentSerializerDefinition<T>` subclass are displayed in the Inspector card above **Members**.
 
 ## Notes
 
 - **What can be saved:** field types supported by Unity's `JsonUtility`, plus arrays and generic collections (`List<T>`, `Stack<T>`, …) of them. Dictionaries are not supported. Unity object references are not supported.
-- Only values that **changed since `Awake`** are written to the save file.
+- Scalar values are written to the save file only if they **changed since `Awake`**; non-null collections are always serialized.
 - Saves are plain JSON text.
 - Saved types are stored by assembly-qualified name. Renaming or moving a saved component class will break existing saves.
 
 ## License
 
-[CC BY-ND 4.0](LICENSE)
+[CC BY-ND 4.0](https://www.google.com/search?q=LICENSE)

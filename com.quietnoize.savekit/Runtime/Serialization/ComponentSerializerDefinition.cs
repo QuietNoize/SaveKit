@@ -3,8 +3,10 @@ namespace QuietNoize.SaveKit.Serialization
     using QuietNoize.SaveKit.Internal.Serialization;
     using System;
     using System.Collections.Generic;
+    using System.Linq;
     using System.Reflection;
     using UnityEngine;
+    using UnityEngine.Events;
 
     /// <summary>
     /// Defines the serialization settings for a component, including
@@ -16,9 +18,40 @@ namespace QuietNoize.SaveKit.Serialization
         [SerializeField] protected MemberSerializerDefinition[] m_members;
         [SerializeField] protected uint m_localNumber = 0;
 
+        [SerializeField] private UnityEvent m_onPreLoad = new();
+        [SerializeField] private UnityEvent m_onPostLoad = new();
+
         protected static readonly Dictionary<Type, Type> s_definitionTypes = new();
 
+        private protected ComponentSerializer CreateSerializer(
+            Component component,
+            uint localNumber,
+            MemberSerializer[] members)
+        {
+            return new ComponentSerializer(
+                component,
+                localNumber,
+                members,
+                m_onPreLoad,
+                m_onPostLoad
+            );
+        }
+
         internal abstract ComponentSerializer ToSerializer();
+
+#if UNITY_EDITOR
+        /// <summary>
+        /// Refreshes the member definitions based on the current component state.
+        /// Preserves selection states for members that still exist.
+        /// </summary>
+        /// <remarks>
+        /// This method is intended for internal editor use only.
+        /// Do not call it manually or from custom inspectors.
+        /// Member definitions are refreshed automatically when the
+        /// GameObjectSaveHandler inspector is enabled.
+        /// </remarks>
+        public abstract void RefreshMembers();
+#endif
     }
 
     /// <summary>
@@ -126,16 +159,6 @@ namespace QuietNoize.SaveKit.Serialization
             }
         }
 
-        /// <summary>
-        /// Gets the members that should be included in serialization.
-        /// By default, discovers serializable members of the component.
-        /// </summary>
-        /// <returns>The member serialization definitions.</returns>
-        protected virtual MemberSerializerDefinition[] GetMembers()
-        {
-            return MemberSerializerDefinition.GetDefaultMembers(m_component);
-        }
-
         internal sealed override ComponentSerializer ToSerializer()
         {
             var memberSerializers = new List<MemberSerializer>();
@@ -149,11 +172,50 @@ namespace QuietNoize.SaveKit.Serialization
                 memberSerializers.Add(newMemberSerializer);
             }
 
-            return new ComponentSerializer(
+            return CreateSerializer(
                 m_component,
                 m_localNumber,
                 memberSerializers.ToArray()
             );
         }
+
+        /// <summary>
+        /// Gets the members that should be included in serialization.
+        /// By default, discovers serializable members of the component.
+        /// </summary>
+        /// <returns>The member serialization definitions.</returns>
+        protected virtual MemberSerializerDefinition[] GetMembers()
+        {
+            return MemberSerializerDefinition.GetDefaultMembers(m_component);
+        }
+
+#if UNITY_EDITOR
+        /// <inheritdoc/>
+        public override sealed void RefreshMembers()
+        {
+            if (m_component == null)
+                return;
+
+            var newMembers = GetMembers();
+
+            if (m_members != null)
+            {
+                foreach (var newMember in newMembers)
+                {
+                    var oldMember = m_members.FirstOrDefault(
+                        m => m.Name == newMember.Name
+                        && m.MemberType == newMember.MemberType
+                    );
+
+                    if (oldMember == null)
+                        continue;
+
+                    newMember.SetSelected(oldMember.IsSelected);
+                }
+            }
+
+            m_members = newMembers;
+        }
+#endif
     }
 }

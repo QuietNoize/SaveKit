@@ -42,7 +42,6 @@ namespace QuietNoize.SaveKit
             Action<float> progressHandler = null)
         {
             var reporter = new ProgressReporter(progressHandler);
-
             GameSnapshot snapshot = default;
 
             await StartOperation(
@@ -51,13 +50,12 @@ namespace QuietNoize.SaveKit
                     value => snapshot = value,
                     progress => reporter.Report(progress * 0.9f)
                 ),
-                () =>
+                async () =>
                 {
                     reporter.Report(0.95f);
 
                     string json = JsonSaveSerializer.ToJson(snapshot);
-                    SaveFileIO.Write(json, pathToFile);
-
+                    await SaveFileIO.WriteAsync(json, pathToFile);
                     return true;
                 }
             );
@@ -78,8 +76,7 @@ namespace QuietNoize.SaveKit
             Action<float> progressHandler = null)
         {
             var reporter = new ProgressReporter(progressHandler);
-
-            string json = SaveFileIO.Read(pathToFile);
+            string json = await SaveFileIO.ReadAsync(pathToFile);
 
             reporter.Report(0.05f);
 
@@ -251,6 +248,8 @@ namespace QuietNoize.SaveKit
         {
             Log($"Saving scene state '{sceneName}'.");
 
+            // Stage 1: Preparation (0–10%)
+
             bool isDontDestroyOnLoad =
                 sceneName == SceneLoader.DontDestroyOnLoadSceneName;
 
@@ -289,7 +288,9 @@ namespace QuietNoize.SaveKit
             int processedHandlers = 0;
             int totalHandlers = sortedHandlers.Length;
 
-            reportProgress(0f);
+            reportProgress(0.1f);
+
+            // Stage 2: Snapshot Creation (10–90%)
 
             foreach (var handler in sortedHandlers)
             {
@@ -323,9 +324,13 @@ namespace QuietNoize.SaveKit
                         ? (float)processedHandlers / totalHandlers
                         : 1f;
 
-                    reportProgress(progress * 0.95f);
+                    reportProgress(0.1f + progress * 0.8f);
                 }
             }
+
+            // Stage 3: Validation (90–95%)
+
+            reportProgress(0.9f);
 
             if (exceptions.Count > 0)
             {
@@ -334,6 +339,10 @@ namespace QuietNoize.SaveKit
                     exceptions
                 );
             }
+
+            reportProgress(0.95f);
+
+            // Stage 4: Snapshot Registration (95–100%)
 
             var sceneSnapshot = new SceneSnapshot(
                 sceneName,
@@ -348,6 +357,8 @@ namespace QuietNoize.SaveKit
                 s_sceneSnapshots[snapshotIndex] = sceneSnapshot;
             else
                 s_sceneSnapshots.Add(sceneSnapshot);
+
+            // Stage 5: Completion (100%)
 
             Log(
                 $"Scene state '{sceneName}' saved successfully. " +
@@ -407,6 +418,8 @@ namespace QuietNoize.SaveKit
         {
             Log($"Loading scene state '{sceneName}'.");
 
+            // Stage 1: Preparation (0–10%)
+
             bool isDontDestroyOnLoad =
                 sceneName == SceneLoader.DontDestroyOnLoadSceneName;
 
@@ -423,6 +436,8 @@ namespace QuietNoize.SaveKit
                     );
                 }
             }
+
+            reportProgress(0.02f);
 
             int snapshotIndex = s_sceneSnapshots.FindIndex(
                 s => s.Name == sceneName
@@ -441,6 +456,8 @@ namespace QuietNoize.SaveKit
 
             var targetSceneSnapshot = s_sceneSnapshots[snapshotIndex];
 
+            reportProgress(0.05f);
+
             var allSaveHandlers = GameObject
                 .FindObjectsByType<GameObjectSaveHandler>(FindObjectsInactive.Include)
                 .Where(handler => BelongsToScene(
@@ -457,134 +474,172 @@ namespace QuietNoize.SaveKit
                 .OrderBy(s => s.Order)
                 .ToArray();
 
+            var identifiersToDestroyed = new List<IdentifierBase>();
             var handlersToDestroyed = new List<GameObjectSaveHandler>();
             var tombstonesToDestroyed = new List<TombstoneSaveHandler>();
+
+            var objectSnapshotsToCreateObjects = new List<GameObjectSnapshot>();
             var objectSnaphsotsToCreateTombstones = new List<GameObjectSnapshot>();
-
-            int processedSnapshots = 0;
-            int totalSnapshots = sortedGameObjectSnapshots.Length;
-
-            reportProgress(0f);
 
             var processedHandlers = new HashSet<GameObjectSaveHandler>();
 
+            int totalSnapshots = sortedGameObjectSnapshots.Length;
+            int processedSnapshots = 0;
+
+            reportProgress(0.1f);
+
+            // Stage 2: Reconcile existing objects with saved snapshots (10–30%).
+
             foreach (var snapshot in sortedGameObjectSnapshots)
             {
-                if (snapshot.IsDestroyed)
-                    continue;
+                GameObjectSaveHandler targetHandler = null;
+                TombstoneSaveHandler sameIdTombstone = null;
 
-                var sameIdTombstone = (TombstoneSaveHandler)null;
+                bool identifierFound = IdentifierBase.TryGetIdentifierById<IdentifierBase>(
+                    snapshot.Id,
+                    out var targetIdentifier
+                );
 
-                if (IdentifierBase.TryGetIdentifierById<IdentifierBase>(
-                        snapshot.Id,
-                        out var targetIdentifier))
+                if (identifierFound)
                 {
+                    targetHandler = targetIdentifier.GetComponent<GameObjectSaveHandler>();
                     sameIdTombstone = targetIdentifier.GetComponent<TombstoneSaveHandler>();
+
+                    if (targetHandler == null && sameIdTombstone == null)
+                    {
+                        Log(
+                            $"Destroying Identifier '{targetIdentifier.gameObject.name}' " +
+                            $"(ID: {snapshot.Id})."
+                        );
+
+                        targetIdentifier.UnregisterId();
+                        identifiersToDestroyed.Add(targetIdentifier);
+                        GameObject.Destroy(targetIdentifier.gameObject);
+                    }
                 }
 
-                if (sameIdTombstone != null)
+                if (snapshot.IsDestroyed)
                 {
-                    targetIdentifier.UnregisterId();
-                    tombstonesToDestroyed.Add(sameIdTombstone);
-                    GameObject.Destroy(sameIdTombstone.gameObject);
+                    objectSnaphsotsToCreateTombstones.Add(snapshot);
+
+                    if (targetHandler != null)
+                    {
+                        Log(
+                            $"Destroying GameObject '{targetHandler.gameObject.name}' " +
+                            $"(ID: {snapshot.Id})."
+                        );
+
+                        targetHandler.GetComponent<IdentifierBase>()?.UnregisterId();
+
+                        handlersToDestroyed.Add(targetHandler);
+                        GameObject.Destroy(targetHandler.gameObject);
+                    }
                 }
+                else
+                {
+                    if (targetHandler != null)
+                    {
+                        processedHandlers.Add(targetHandler);
+                    }
+                    else
+                    {
+                        objectSnapshotsToCreateObjects.Add(snapshot);
+                    }
+
+                    if (sameIdTombstone != null)
+                    {
+                        Log(
+                            $"Destroying Tombstone '{sameIdTombstone.gameObject.name}' " +
+                            $"(ID: {snapshot.Id})."
+                        );
+
+                        sameIdTombstone.GetComponent<IdentifierBase>()?.UnregisterId();
+
+                        tombstonesToDestroyed.Add(sameIdTombstone);
+                        GameObject.Destroy(sameIdTombstone.gameObject);
+                    }
+                }
+
+                processedSnapshots++;
+
+                reportProgress(
+                    0.1f + 0.2f * processedSnapshots / Mathf.Max(1, totalSnapshots)
+                );
             }
+
+            // Stage 3: Wait for scheduled destructions (30–32%).
 
             yield return new WaitUntil(() =>
                 tombstonesToDestroyed.All(tombstone => tombstone == null)
+                && identifiersToDestroyed.All(identifier => identifier == null)
+                && handlersToDestroyed.All(handler => handler == null)
             );
 
-            foreach (var snapshot in sortedGameObjectSnapshots)
+            reportProgress(0.32f);
+
+            // Stage 4: Instantiate missing GameObjects (32–62%).
+
+            int totalObjectsToCreate = objectSnapshotsToCreateObjects.Count;
+            int createdObjects = 0;
+
+            foreach (var snapshot in objectSnapshotsToCreateObjects)
             {
                 try
                 {
-                    var targetHandler = (GameObjectSaveHandler)null;
-
-                    if (IdentifierBase.TryGetIdentifierById<IdentifierBase>(
-                        snapshot.Id,
-                        out var targetIdentifier))
+                    if (string.IsNullOrWhiteSpace(snapshot.PrefabPath))
                     {
-                        targetHandler = targetIdentifier.GetComponent<GameObjectSaveHandler>();
+                        throw new InvalidOperationException(
+                            $"Unable to restore GameObject '{snapshot.Name}' (ID: {snapshot.Id}). " +
+                            "Prefab path is null or empty."
+                        );
                     }
 
-                    if (snapshot.IsDestroyed)
+                    var prefab = Resources.Load<GameObject>(snapshot.PrefabPath);
+
+                    if (prefab == null)
                     {
-                        objectSnaphsotsToCreateTombstones.Add(snapshot);
-
-                        if (targetHandler != null)
-                        {
-                            processedHandlers.Add(targetHandler);
-
-                            Log(
-                                $"Destroying GameObject '{targetHandler.gameObject.name}' " +
-                                $"(ID: {snapshot.Id})."
-                            );
-
-                            targetIdentifier.UnregisterId();
-                            handlersToDestroyed.Add(targetHandler);
-                            GameObject.Destroy(targetHandler.gameObject);
-                        }
-
-                        continue;
+                        throw new InvalidOperationException(
+                            $"Unable to restore GameObject '{snapshot.Name}' (ID: {snapshot.Id}). " +
+                            $"Prefab was not found at path '{snapshot.PrefabPath}'."
+                        );
                     }
+
+                    Log(
+                        $"Instantiating GameObject '{snapshot.Name}' " +
+                        $"(ID: {snapshot.Id}, Prefab: '{snapshot.PrefabPath}')."
+                    );
+
+                    var handlerObject = GameObject.Instantiate(prefab);
+
+                    if (isDontDestroyOnLoad)
+                    {
+                        GameObject.DontDestroyOnLoad(handlerObject);
+                    }
+                    else
+                    {
+                        SceneManager.MoveGameObjectToScene(
+                            handlerObject,
+                            targetScene
+                        );
+                    }
+
+                    handlerObject.name = snapshot.Name;
+
+                    var targetHandler = handlerObject.GetComponent<GameObjectSaveHandler>();
 
                     if (targetHandler == null)
                     {
-                        if (string.IsNullOrWhiteSpace(snapshot.PrefabPath))
-                        {
-                            throw new InvalidOperationException(
-                                $"Unable to restore GameObject '{snapshot.Name}' (ID: {snapshot.Id}). " +
-                                "Prefab path is null or empty."
-                            );
-                        }
-
-                        var prefab = Resources.Load<GameObject>(snapshot.PrefabPath);
-
-                        if (prefab == null)
-                        {
-                            throw new InvalidOperationException(
-                                $"Unable to restore GameObject '{snapshot.Name}' (ID: {snapshot.Id}). " +
-                                $"Prefab was not found at path '{snapshot.PrefabPath}'."
-                            );
-                        }
-
-                        Log(
-                            $"Instantiating GameObject '{snapshot.Name}' " +
-                            $"(ID: {snapshot.Id}, Prefab: '{snapshot.PrefabPath}')."
-                        );
-
-                        var handlerObject = GameObject.Instantiate(prefab);
-
-                        if (isDontDestroyOnLoad)
-                        {
-                            GameObject.DontDestroyOnLoad(handlerObject);
-                        }
-                        else
-                        {
-                            SceneManager.MoveGameObjectToScene(
-                                handlerObject,
-                                targetScene
-                            );
-                        }
-
-                        handlerObject.name = snapshot.Name;
-
-                        targetHandler = handlerObject.GetComponent<GameObjectSaveHandler>();
-
-                        if (targetHandler == null)
-                        {
-                            targetHandler = handlerObject.AddComponent<GameObjectSaveHandler>();
-                        }
-
-                        var handlerIdentifier = handlerObject.GetComponent<IdentifierBase>();
-
-                        if (handlerIdentifier == null)
-                        {
-                            handlerIdentifier = handlerObject.AddComponent<StringIdentifier>();
-                        }
-
-                        handlerIdentifier.OverrideId(snapshot.Id);
+                        targetHandler = handlerObject.AddComponent<GameObjectSaveHandler>();
                     }
+
+                    var handlerIdentifier = handlerObject.GetComponent<IdentifierBase>();
+
+                    if (handlerIdentifier == null)
+                    {
+                        handlerIdentifier = handlerObject.AddComponent<StringIdentifier>();
+                    }
+
+                    handlerIdentifier.OverrideId(snapshot.Id);
 
                     targetHandler.ApplyComponentSnapshots(snapshot.ComponentSnapshots);
                     targetHandler.gameObject.SetActive(snapshot.IsEnabled);
@@ -597,15 +652,17 @@ namespace QuietNoize.SaveKit
                 }
                 finally
                 {
-                    processedSnapshots++;
+                    createdObjects++;
 
-                    float progress = totalSnapshots > 0
-                        ? (float)processedSnapshots / totalSnapshots
-                        : 1f;
-
-                    reportProgress(progress * 0.8f);
+                    reportProgress(
+                        0.32f + 0.3f * createdObjects / Mathf.Max(1, totalObjectsToCreate)
+                    );
                 }
             }
+
+            reportProgress(0.62f);
+
+            // Stage 5: Destroy obsolete GameObjects (62–72%).
 
             foreach (var handler in allSaveHandlers)
             {
@@ -623,18 +680,26 @@ namespace QuietNoize.SaveKit
                 GameObject.Destroy(handler.gameObject);
             }
 
+            reportProgress(
+                0.72f
+            );
+
+            // Stage 6: Wait for obsolete GameObjects to be destroyed (72–75%).
+
             yield return new WaitUntil(() =>
                 handlersToDestroyed.All(handler => handler == null)
             );
 
-            reportProgress(0.9f);
+            reportProgress(0.75f);
+
+            // Stage 7: Create tombstones for destroyed GameObjects (75–95%).
 
             int totalTombstones = objectSnaphsotsToCreateTombstones.Count;
+            int processedTombstones = 0;
 
-            for (int i = 0; i < totalTombstones; i++)
+            foreach (var snapshot in objectSnaphsotsToCreateTombstones)
             {
-                var snapshot = objectSnaphsotsToCreateTombstones[i];
-                var tombstone = (TombstoneSaveHandler)null;
+                TombstoneSaveHandler tombstone = null;
 
                 if (IdentifierBase.TryGetIdentifierById<IdentifierBase>(
                     snapshot.Id,
@@ -662,8 +727,10 @@ namespace QuietNoize.SaveKit
                     );
                 }
 
+                processedTombstones++;
+
                 reportProgress(
-                    0.9f + 0.09f * (i + 1) / Mathf.Max(1, totalTombstones)
+                    0.75f + 0.2f * processedTombstones / Mathf.Max(1, totalTombstones)
                 );
             }
 
@@ -686,20 +753,20 @@ namespace QuietNoize.SaveKit
         #region Operation Management
 
         private static Task StartOperation(
-            string operationName,
-            IEnumerator routine)
+    string operationName,
+    IEnumerator routine)
         {
             return StartOperation(
                 operationName,
                 routine,
-                () => true
+                () => Task.FromResult(true)
             );
         }
 
         private static Task<T> StartOperation<T>(
             string operationName,
             IEnumerator routine,
-            Func<T> getResult)
+            Func<Task<T>> getResult)
         {
             Log($"Starting operation '{operationName}'.");
 
@@ -742,97 +809,129 @@ namespace QuietNoize.SaveKit
         }
 
         private static IEnumerator ExecuteOperation<T>(
-            IEnumerator routine,
-            TaskCompletionSource<T> completion,
-            Func<T> getResult)
+    IEnumerator routine,
+    TaskCompletionSource<T> completion,
+    Func<Task<T>> getResult)
         {
             var routines = new Stack<IEnumerator>();
             routines.Push(routine);
 
-            try
+            Exception operationException = null;
+            Task<T> resultTask = null;
+
+            while (routines.Count > 0 && operationException == null)
             {
-                while (routines.Count > 0)
-                {
-                    IEnumerator currentRoutine = routines.Peek();
+                IEnumerator currentRoutine = routines.Peek();
 
-                    bool hasNext = false;
-                    object current = null;
-                    Exception exception = null;
-
-                    try
-                    {
-                        hasNext = currentRoutine.MoveNext();
-
-                        if (hasNext)
-                            current = currentRoutine.Current;
-                    }
-                    catch (Exception ex)
-                    {
-                        exception = ex;
-                    }
-
-                    if (exception != null)
-                    {
-                        LogError($"Operation '{s_currentOperationName}' failed.");
-
-                        LogException(exception);
-                        completion.TrySetException(exception);
-                        yield break;
-                    }
-
-                    if (!hasNext)
-                    {
-                        routines.Pop();
-
-                        if (currentRoutine is IDisposable disposable)
-                            disposable.Dispose();
-
-                        continue;
-                    }
-
-                    if (current is IEnumerator nestedRoutine)
-                    {
-                        routines.Push(nestedRoutine);
-                        continue;
-                    }
-
-                    yield return current;
-                }
+                bool hasNext = false;
+                object current = null;
 
                 try
                 {
-                    completion.TrySetResult(getResult());
+                    hasNext = currentRoutine.MoveNext();
 
-                    Log(
-                        $"Operation '{s_currentOperationName}' " +
-                        "completed successfully."
-                    );
+                    if (hasNext)
+                        current = currentRoutine.Current;
+                }
+                catch (Exception ex)
+                {
+                    operationException = ex;
+                }
+
+                if (operationException != null)
+                    break;
+
+                if (!hasNext)
+                {
+                    routines.Pop();
+
+                    try
+                    {
+                        (currentRoutine as IDisposable)?.Dispose();
+                    }
+                    catch (Exception ex)
+                    {
+                        operationException = ex;
+                    }
+
+                    continue;
+                }
+
+                if (current is IEnumerator nestedRoutine)
+                {
+                    routines.Push(nestedRoutine);
+                    continue;
+                }
+
+                if (current is Task task)
+                {
+                    yield return new WaitUntil(() => task.IsCompleted);
+
+                    if (task.IsFaulted)
+                        operationException = task.Exception.GetBaseException();
+                    else if (task.IsCanceled)
+                        operationException = new TaskCanceledException(task);
+
+                    continue;
+                }
+
+                yield return current;
+            }
+
+            if (operationException == null)
+            {
+                try
+                {
+                    resultTask = getResult();
+                }
+                catch (Exception ex)
+                {
+                    operationException = ex;
+                }
+            }
+
+            if (operationException == null)
+            {
+                yield return new WaitUntil(() => resultTask.IsCompleted);
+
+                if (resultTask.IsFaulted)
+                    operationException = resultTask.Exception.GetBaseException();
+                else if (resultTask.IsCanceled)
+                    operationException = new TaskCanceledException(resultTask);
+            }
+
+            while (routines.Count > 0)
+            {
+                IEnumerator pendingRoutine = routines.Pop();
+
+                try
+                {
+                    (pendingRoutine as IDisposable)?.Dispose();
                 }
                 catch (Exception ex)
                 {
                     Debug.LogException(ex, s_runner);
-                    completion.TrySetException(ex);
                 }
             }
-            finally
+
+            if (operationException != null)
             {
-                while (routines.Count > 0)
-                {
-                    IEnumerator pendingRoutine = routines.Pop();
+                LogError($"Operation '{s_currentOperationName}' failed.");
+                LogException(operationException);
 
-                    try
-                    {
-                        if (pendingRoutine is IDisposable disposable)
-                            disposable.Dispose();
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.LogException(ex, s_runner);
-                    }
-                }
-
-                s_currentOperationName = null;
+                completion.TrySetException(operationException);
             }
+            else
+            {
+                completion.TrySetResult(resultTask.Result);
+
+                Log(
+                    $"Operation '{s_currentOperationName}' " +
+                    "completed successfully."
+                );
+            }
+
+            s_currentOperationName = null;
         }
 
         #endregion

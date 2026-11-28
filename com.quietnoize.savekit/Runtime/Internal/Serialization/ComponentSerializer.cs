@@ -4,8 +4,8 @@ namespace QuietNoize.SaveKit.Internal.Serialization
     using System;
     using System.Collections.Generic;
     using System.Linq;
-    using System.Reflection;
     using UnityEngine;
+    using UnityEngine.Events;
 
     [Serializable]
     internal sealed class ComponentSerializer
@@ -13,6 +13,8 @@ namespace QuietNoize.SaveKit.Internal.Serialization
         private Component m_component;
         private uint m_localNumber = 0;
         private MemberSerializer[] m_members;
+        private readonly UnityEvent m_preLoadEvent;
+        private readonly UnityEvent m_postLoadEvent;
 
         internal Type ComponentType => m_component?.GetType();
         internal uint LocalNumber => m_localNumber;
@@ -22,7 +24,9 @@ namespace QuietNoize.SaveKit.Internal.Serialization
         internal ComponentSerializer(
             Component component,
             uint localNumber,
-            MemberSerializer[] members)
+            MemberSerializer[] members,
+            UnityEvent preLoadEvent,
+            UnityEvent postLoadEvent)
         {
             if (component == null)
                 throw new ArgumentNullException(nameof(component));
@@ -30,6 +34,8 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             m_component = component;
             m_localNumber = localNumber;
             m_members = members;
+            m_preLoadEvent = preLoadEvent;
+            m_postLoadEvent = postLoadEvent;
         }
 
         internal void OnAwake()
@@ -107,7 +113,6 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                 case Renderer r: r.enabled = snapshot.IsEnabled; break;
                 case Collider c: c.enabled = snapshot.IsEnabled; break;
             }
-
         }
 
         internal void OverrideComponent(Component component)
@@ -124,6 +129,26 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             }
 
             m_component = component;
+        }
+
+        internal void OnPreLoad()
+        {
+            m_preLoadEvent?.Invoke();
+
+            if (m_component is IPreLoadHandler preLoadHandler)
+            {
+                preLoadHandler.OnPreLoad();
+            }
+        }
+
+        internal void OnPostLoad()
+        {
+            m_postLoadEvent?.Invoke();
+
+            if (m_component is IPostLoadHandler postLoadHandler)
+            {
+                postLoadHandler.OnPostLoad();
+            }
         }
     }
 }

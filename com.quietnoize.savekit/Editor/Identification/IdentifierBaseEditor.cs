@@ -90,16 +90,19 @@ namespace QuietNoize.SaveKit.Editor.Identification
                 }
             }
 
-            EditorGUILayout.Space(4);
+            if (HasAdditionalProperties())
+            {
+                EditorGUILayout.Space(4);
 
-            var separator = EditorGUILayout.GetControlRect(false, 1f);
+                var separator = EditorGUILayout.GetControlRect(false, 1f);
 
-            EditorGUI.DrawRect(
-                separator,
-                EditorGUIUtility.isProSkin
-                    ? new Color(0f, 0f, 0f, 0.35f)
-                    : new Color(0f, 0f, 0f, 0.2f)
-            );
+                EditorGUI.DrawRect(
+                    separator,
+                    EditorGUIUtility.isProSkin
+                        ? new Color(0f, 0f, 0f, 0.35f)
+                        : new Color(0f, 0f, 0f, 0.2f)
+                );
+            }
         }
 
         private void InitStyles()
@@ -158,9 +161,27 @@ namespace QuietNoize.SaveKit.Editor.Identification
 
         #region Extensions
 
-        protected virtual void DrawAdditionalInspectorGUI()
+        private bool HasAdditionalProperties()
         {
+            SerializedProperty iterator = serializedObject.GetIterator();
+
+            bool enterChildren = true;
+
+            while (iterator.NextVisible(enterChildren))
+            {
+                enterChildren = false;
+
+                if (iterator.propertyPath != "m_Script" &&
+                    iterator.propertyPath != "m_id")
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
+
+        protected virtual void DrawAdditionalInspectorGUI() { }
 
         #endregion
     }
