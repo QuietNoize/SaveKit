@@ -1,8 +1,9 @@
 # QuietNoize's SaveKit for Unity
-
+![SaveKit Cover](cover.png)
 ![Unity](https://img.shields.io/badge/Unity-6%2B-222222?logo=unity)
 [![UPM](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FQuietNoize%2FSaveKit%2Fmain%2Fcom.quietnoize.savekit%2Fpackage.json&query=%24.version&label=UPM&logo=unity&color=222222)](https://github.com/QuietNoize/SaveKit/tree/main/com.quietnoize.savekit)
 [![License: CC BY-ND 4.0](https://img.shields.io/badge/License-CC%20BY%204.0-blue.svg)](LICENSE)
+[![OpenUPM](https://img.shields.io/badge/OpenUPM-5B9BD5?logo=unity&logoColor=white)](https://openupm.com/packages/com.quietnoize.savekit/)
 
 > A save system for Unity that stores the state of your scenes: which objects exist, which were destroyed, their active/enabled states, and the values of the components you choose. Everything is configured in the Inspector, with no save-data classes to write.
 
@@ -14,7 +15,6 @@
 - Async API with progress callbacks
 
 ## Installation
-[![OpenUPM](https://img.shields.io/badge/OpenUPM-Install-5B9BD5?logo=unity&logoColor=white)](https://openupm.com/packages/com.quietnoize.savekit/)
 
 **Package Manager → `+` → Add package from git URL:**
 
