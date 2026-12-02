@@ -53,7 +53,7 @@ For every object whose state you want to save:
 
 To recreate an object after loading (or after it was in another scene), assign its **Prefab** under **Prefab Settings**. The prefab **must be located inside an `Assets/Resources` folder**; its `Resources` path is filled in automatically.
 
-For singleton prefabs (such as a Player), enable `Unique Instance` on the `Guid Identifier` so all spawned instances share the same persistent ID across scenes and reloads.
+For singleton prefabs (such as a **Player**), enable **`Unique Instance`** on the **`Guid Identifier`** so all spawned instances share the same persistent ID across scenes and reloads.
 
 ## Usage
 
