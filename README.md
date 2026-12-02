@@ -14,6 +14,7 @@
 - Async API with progress callbacks
 
 ## Installation
+[![OpenUPM](https://img.shields.io/badge/OpenUPM-Install-5B9BD5?logo=unity&logoColor=white)](https://openupm.com/packages/com.quietnoize.savekit/)
 
 **Package Manager → `+` → Add package from git URL:**
 
@@ -187,7 +188,3 @@ The definition is discovered automatically—nothing needs to be registered. Pro
 - Scalar values are written to the save file only if they **changed since `Awake`**; non-null collections are always serialized.
 - Saves are plain JSON text.
 - Saved types are stored by assembly-qualified name. Renaming or moving a saved component class will break existing saves.
-
-## License
-
-[CC BY-ND 4.0](https://www.google.com/search?q=LICENSE)
