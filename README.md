@@ -57,7 +57,7 @@ For singleton prefabs (such as a **Player**), enable **`Unique Instance`** on th
 
 ## Usage
 
-All calls are `async` and return `Task`. Only one operation can run at a time. Starting another while one is in progress throws `InvalidOperationException`.
+All calls are `async` and return `Task`. Only one operation can run at a time—starting another while one is in progress throws `InvalidOperationException`. Check `SaveManager.IsBusy` or `SceneLoader.IsBusy` before starting a new operation.
 
 ### Save / load a game file
 
@@ -128,6 +128,39 @@ await SceneLoader.UnloadSceneAsync("Interior");
 `UnloadSceneAsync` throws if the scene isn't loaded or is the last loaded scene.
 
 Objects in `DontDestroyOnLoad` are saved and restored as well.
+
+### Events
+
+Both `SaveManager` and `SceneLoader` expose static `Action` events to react to operations globally (for example, showing a loading screen or pausing input).
+
+**`SaveManager`**:
+- `OnSaveStarted` / `OnSaveCompleted`
+- `OnLoadStarted` / `OnLoadCompleted`
+
+**`SceneLoader`**:
+- `OnLoadStarted` / `OnLoadCompleted` (`LoadSceneAsync`)
+- `OnLoadAdditiveStarted` / `OnLoadAdditiveCompleted` (`LoadSceneAdditiveAsync`)
+- `OnUnloadStarted` / `OnUnloadCompleted` (`UnloadSceneAsync`)
+
+`*Completed` events are guaranteed to fire even if an operation throws, and exceptions inside event handlers are caught and logged without interrupting the operation or other subscribers.
+
+```csharp
+void OnEnable()
+{
+    SaveManager.OnSaveStarted += ShowSavingIndicator;
+    SaveManager.OnSaveCompleted += HideSavingIndicator;
+    SceneLoader.OnLoadStarted += ShowLoadingScreen;
+    SceneLoader.OnLoadCompleted += HideLoadingScreen;
+}
+
+void OnDisable()
+{
+    SaveManager.OnSaveStarted -= ShowSavingIndicator;
+    SaveManager.OnSaveCompleted -= HideSavingIndicator;
+    SceneLoader.OnLoadStarted -= ShowLoadingScreen;
+    SceneLoader.OnLoadCompleted -= HideLoadingScreen;
+}
+```
 
 ### Load hooks
 

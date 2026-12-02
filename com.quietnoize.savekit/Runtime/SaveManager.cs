@@ -26,6 +26,32 @@ namespace QuietNoize.SaveKit
         private static List<SceneSnapshot> s_sceneSnapshots = new();
         private static Task s_currentTask;
         private static string s_currentOperationName;
+        private static bool s_isBusy;
+
+        /// <summary>
+        /// Invoked when a save operation starts.
+        /// </summary>
+        public static event Action OnSaveStarted;
+
+        /// <summary>
+        /// Invoked when a save operation completes.
+        /// </summary>
+        public static event Action OnSaveCompleted;
+
+        /// <summary>
+        /// Invoked when a load operation starts.
+        /// </summary>
+        public static event Action OnLoadStarted;
+
+        /// <summary>
+        /// Invoked when a load operation completes.
+        /// </summary>
+        public static event Action OnLoadCompleted;
+
+        /// <summary>
+        /// Indicates whether the manager is currently performing an operation.
+        /// </summary>
+        public static bool IsBusy => s_isBusy;
 
         #region Public API
 
@@ -37,30 +63,16 @@ namespace QuietNoize.SaveKit
         /// An optional callback invoked with the save progress, ranging from 0 to 1.
         /// </param>
         /// <returns>A task representing the asynchronous save operation.</returns>
-        public static async Task SaveGameToFileAsync(
+        public static Task SaveGameToFileAsync(
             string pathToFile,
             Action<float> progressHandler = null)
         {
             var reporter = new ProgressReporter(progressHandler);
-            GameSnapshot snapshot = default;
 
-            await StartOperation(
+            return StartOperation(
                 nameof(SaveGameToFileAsync),
-                GetGameSnapshotAsyncRoutine(
-                    value => snapshot = value,
-                    progress => reporter.Report(progress * 0.9f)
-                ),
-                async () =>
-                {
-                    reporter.Report(0.95f);
-
-                    string json = JsonSaveSerializer.ToJson(snapshot);
-                    await SaveFileIO.WriteAsync(json, pathToFile);
-                    return true;
-                }
+                SaveGameToFileAsyncRoutine(pathToFile, reporter)
             );
-
-            reporter.Complete();
         }
 
         /// <summary>
@@ -76,38 +88,11 @@ namespace QuietNoize.SaveKit
             Action<float> progressHandler = null)
         {
             var reporter = new ProgressReporter(progressHandler);
-            string json = await SaveFileIO.ReadAsync(pathToFile);
-
-            reporter.Report(0.05f);
-
-            var gameSnapshot = JsonSaveSerializer.FromJson<GameSnapshot>(json);
-
-            s_sceneSnapshots = gameSnapshot.SceneSnapshots.ToList();
-
-            reporter.Report(0.1f);
-
-            string[] activeScenes = gameSnapshot.ActiveScenes;
-
-            await SceneLoader.LoadScenesWithoutStateAsync(
-                activeScenes,
-                progress => reporter.Report(
-                    0.1f + progress * 0.15f
-                )
-            );
-
-            reporter.Report(0.25f);
 
             await StartOperation(
                 nameof(LoadGameFromFileAsync),
-                LoadSceneStatesAsyncRoutine(
-                    activeScenes,
-                    progress => reporter.Report(
-                        0.25f + progress * 0.74f
-                    )
-                )
+                LoadGameFromFileAsyncRoutine(pathToFile, reporter)
             );
-
-            reporter.Complete();
         }
 
         #endregion
@@ -184,63 +169,93 @@ namespace QuietNoize.SaveKit
 
         #endregion
 
-        #region Save Operations
+        #region Game Operations
 
-        private static IEnumerator GetGameSnapshotAsyncRoutine(
-            Action<GameSnapshot> setResult,
-            Action<float> reportProgress)
+        private static IEnumerator SaveGameToFileAsyncRoutine(
+            string pathToFile,
+            ProgressReporter reporter)
         {
-            string[] activeSceneNames = SceneLoader.GetLoadedSceneNames(true);
-
-            yield return SaveSceneStatesAsyncRoutine(
-                activeSceneNames,
-                reportProgress
-            );
-
-            setResult(new GameSnapshot(
-                activeSceneNames,
-                s_sceneSnapshots.ToArray()
-            ));
-        }
-
-        private static IEnumerator SaveActiveSceneStatesAsyncRoutine(
-            Action<float> reportProgress,
-            bool persistAcrossScenes)
-        {
-            string[] activeSceneNames = SceneLoader.GetLoadedSceneNames(
-                persistAcrossScenes
-            );
-
-            yield return SaveSceneStatesAsyncRoutine(
-                activeSceneNames,
-                reportProgress
-            );
-        }
-
-        private static IEnumerator SaveSceneStatesAsyncRoutine(
-            string[] sceneNames,
-            Action<float> reportProgress)
-        {
-            if (sceneNames.Length == 0)
+            try
             {
-                reportProgress(1f);
-                yield break;
+                InvokeEvent(OnSaveStarted, nameof(OnSaveStarted));
+
+                string[] activeSceneNames = SceneLoader.GetLoadedSceneNames(true);
+
+                yield return SaveSceneStatesAsyncRoutine(
+                    activeSceneNames,
+                    progress => reporter.Report(progress * 0.9f)
+                );
+
+                var snapshot = new GameSnapshot(
+                    activeSceneNames,
+                    s_sceneSnapshots.ToArray()
+                );
+
+                reporter.Report(0.95f);
+
+                string json = JsonSaveSerializer.ToJson(snapshot);
+
+                Task writeTask = SaveFileIO.WriteAsync(json, pathToFile);
+                yield return writeTask;
+
+                reporter.Complete();
             }
-
-            for (int i = 0; i < sceneNames.Length; i++)
+            finally
             {
-                int sceneIndex = i;
+                InvokeEvent(OnSaveCompleted, nameof(OnSaveCompleted));
+            }
+        }
 
-                yield return SaveSceneStateAsyncRoutine(
-                    sceneNames[i],
-                    progress => reportProgress(
-                        (sceneIndex + progress) / sceneNames.Length
+        private static IEnumerator LoadGameFromFileAsyncRoutine(
+            string pathToFile,
+            ProgressReporter reporter)
+        {
+            try
+            {
+                InvokeEvent(OnLoadStarted, nameof(OnLoadStarted));
+
+                Task<string> readTask = SaveFileIO.ReadAsync(pathToFile);
+                yield return readTask;
+
+                string json = readTask.Result;
+
+                reporter.Report(0.05f);
+
+                var gameSnapshot = JsonSaveSerializer.FromJson<GameSnapshot>(json);
+
+                s_sceneSnapshots = gameSnapshot.SceneSnapshots.ToList();
+
+                reporter.Report(0.1f);
+
+                string[] activeScenes = gameSnapshot.ActiveScenes;
+
+                yield return SceneLoader.LoadScenesWithoutStateAsync(
+                    activeScenes,
+                    progress => reporter.Report(
+                        0.1f + progress * 0.15f
                     )
                 );
-            }
 
-            reportProgress(1f);
+                reporter.Report(0.25f);
+
+                yield return LoadSceneStatesAsyncRoutine(
+                    activeScenes,
+                    progress => reporter.Report(
+                        0.25f + progress * 0.74f
+                    )
+                );
+
+                reporter.Complete();
+            }
+            finally
+            {
+                InvokeEvent(OnLoadCompleted, nameof(OnLoadCompleted));
+            }
         }
+
+        #endregion
+
+        #region Save Scene States
 
         private static IEnumerator SaveSceneStateAsyncRoutine(
             string sceneName,
@@ -369,11 +384,7 @@ namespace QuietNoize.SaveKit
             yield break;
         }
 
-        #endregion
-
-        #region Load Operations
-
-        private static IEnumerator LoadActiveSceneStatesAsyncRoutine(
+        private static IEnumerator SaveActiveSceneStatesAsyncRoutine(
             Action<float> reportProgress,
             bool persistAcrossScenes)
         {
@@ -381,13 +392,13 @@ namespace QuietNoize.SaveKit
                 persistAcrossScenes
             );
 
-            yield return LoadSceneStatesAsyncRoutine(
+            yield return SaveSceneStatesAsyncRoutine(
                 activeSceneNames,
                 reportProgress
             );
         }
 
-        private static IEnumerator LoadSceneStatesAsyncRoutine(
+        private static IEnumerator SaveSceneStatesAsyncRoutine(
             string[] sceneNames,
             Action<float> reportProgress)
         {
@@ -401,7 +412,7 @@ namespace QuietNoize.SaveKit
             {
                 int sceneIndex = i;
 
-                yield return LoadSceneStateAsyncRoutine(
+                yield return SaveSceneStateAsyncRoutine(
                     sceneNames[i],
                     progress => reportProgress(
                         (sceneIndex + progress) / sceneNames.Length
@@ -412,9 +423,13 @@ namespace QuietNoize.SaveKit
             reportProgress(1f);
         }
 
+        #endregion
+
+        #region Load Scene States
+
         private static IEnumerator LoadSceneStateAsyncRoutine(
-            string sceneName,
-            Action<float> reportProgress)
+    string sceneName,
+    Action<float> reportProgress)
         {
             Log($"Loading scene state '{sceneName}'.");
 
@@ -480,6 +495,7 @@ namespace QuietNoize.SaveKit
 
             var objectSnapshotsToCreateObjects = new List<GameObjectSnapshot>();
             var objectSnaphsotsToCreateTombstones = new List<GameObjectSnapshot>();
+            var objectsToRestore = new List<(GameObjectSaveHandler Handler, GameObjectSnapshot Snapshot)>();
 
             var processedHandlers = new HashSet<GameObjectSaveHandler>();
 
@@ -540,6 +556,7 @@ namespace QuietNoize.SaveKit
                     if (targetHandler != null)
                     {
                         processedHandlers.Add(targetHandler);
+                        objectsToRestore.Add((targetHandler, snapshot));
                     }
                     else
                     {
@@ -577,7 +594,7 @@ namespace QuietNoize.SaveKit
 
             reportProgress(0.32f);
 
-            // Stage 4: Instantiate missing GameObjects (32–62%).
+            // Stage 4: Instantiate missing GameObjects (32–52%).
 
             int totalObjectsToCreate = objectSnapshotsToCreateObjects.Count;
             int createdObjects = 0;
@@ -641,10 +658,8 @@ namespace QuietNoize.SaveKit
 
                     handlerIdentifier.OverrideId(snapshot.Id);
 
-                    targetHandler.ApplyComponentSnapshots(snapshot.ComponentSnapshots);
-                    targetHandler.gameObject.SetActive(snapshot.IsEnabled);
-
                     processedHandlers.Add(targetHandler);
+                    objectsToRestore.Add((targetHandler, snapshot));
                 }
                 catch (Exception ex)
                 {
@@ -655,14 +670,45 @@ namespace QuietNoize.SaveKit
                     createdObjects++;
 
                     reportProgress(
-                        0.32f + 0.3f * createdObjects / Mathf.Max(1, totalObjectsToCreate)
+                        0.32f + 0.2f * createdObjects / Mathf.Max(1, totalObjectsToCreate)
+                    );
+                }
+            }
+
+            reportProgress(0.52f);
+
+            // Stage 5: Restore component snapshots (52–62%).
+
+            objectsToRestore.Sort((a, b) => a.Snapshot.Order.CompareTo(b.Snapshot.Order));
+
+            int totalObjectsToRestore = objectsToRestore.Count;
+            int restoredObjects = 0;
+
+            foreach (var (handler, snapshot) in objectsToRestore)
+            {
+                try
+                {
+                    handler.gameObject.name = snapshot.Name;
+                    handler.ApplyComponentSnapshots(snapshot.ComponentSnapshots);
+                    handler.gameObject.SetActive(snapshot.IsEnabled);
+                }
+                catch (Exception ex)
+                {
+                    exceptions.Add(ex);
+                }
+                finally
+                {
+                    restoredObjects++;
+
+                    reportProgress(
+                        0.52f + 0.1f * restoredObjects / Mathf.Max(1, totalObjectsToRestore)
                     );
                 }
             }
 
             reportProgress(0.62f);
 
-            // Stage 5: Destroy obsolete GameObjects (62–72%).
+            // Stage 6: Destroy obsolete GameObjects (62–72%).
 
             foreach (var handler in allSaveHandlers)
             {
@@ -680,11 +726,9 @@ namespace QuietNoize.SaveKit
                 GameObject.Destroy(handler.gameObject);
             }
 
-            reportProgress(
-                0.72f
-            );
+            reportProgress(0.72f);
 
-            // Stage 6: Wait for obsolete GameObjects to be destroyed (72–75%).
+            // Stage 7: Wait for obsolete GameObjects to be destroyed (72–75%).
 
             yield return new WaitUntil(() =>
                 handlersToDestroyed.All(handler => handler == null)
@@ -692,7 +736,7 @@ namespace QuietNoize.SaveKit
 
             reportProgress(0.75f);
 
-            // Stage 7: Create tombstones for destroyed GameObjects (75–95%).
+            // Stage 8: Create tombstones for destroyed GameObjects (75–95%).
 
             int totalTombstones = objectSnaphsotsToCreateTombstones.Count;
             int processedTombstones = 0;
@@ -748,13 +792,52 @@ namespace QuietNoize.SaveKit
             yield break;
         }
 
+        private static IEnumerator LoadActiveSceneStatesAsyncRoutine(
+            Action<float> reportProgress,
+            bool persistAcrossScenes)
+        {
+            string[] activeSceneNames = SceneLoader.GetLoadedSceneNames(
+                persistAcrossScenes
+            );
+
+            yield return LoadSceneStatesAsyncRoutine(
+                activeSceneNames,
+                reportProgress
+            );
+        }
+
+        private static IEnumerator LoadSceneStatesAsyncRoutine(
+            string[] sceneNames,
+            Action<float> reportProgress)
+        {
+            if (sceneNames.Length == 0)
+            {
+                reportProgress(1f);
+                yield break;
+            }
+
+            for (int i = 0; i < sceneNames.Length; i++)
+            {
+                int sceneIndex = i;
+
+                yield return LoadSceneStateAsyncRoutine(
+                    sceneNames[i],
+                    progress => reportProgress(
+                        (sceneIndex + progress) / sceneNames.Length
+                    )
+                );
+            }
+
+            reportProgress(1f);
+        }
+
         #endregion
 
         #region Operation Management
 
         private static Task StartOperation(
-    string operationName,
-    IEnumerator routine)
+            string operationName,
+            IEnumerator routine)
         {
             return StartOperation(
                 operationName,
@@ -768,6 +851,8 @@ namespace QuietNoize.SaveKit
             IEnumerator routine,
             Func<Task<T>> getResult)
         {
+            s_isBusy = true;
+
             Log($"Starting operation '{operationName}'.");
 
             if (s_currentTask != null && !s_currentTask.IsCompleted)
@@ -790,6 +875,7 @@ namespace QuietNoize.SaveKit
 
             s_currentTask = completion.Task;
             s_currentOperationName = operationName;
+            s_isBusy = true;
 
             try
             {
@@ -802,16 +888,18 @@ namespace QuietNoize.SaveKit
                 LogException(ex);
 
                 completion.TrySetException(ex);
+
                 s_currentOperationName = null;
+                s_isBusy = false;
             }
 
             return completion.Task;
         }
 
         private static IEnumerator ExecuteOperation<T>(
-    IEnumerator routine,
-    TaskCompletionSource<T> completion,
-    Func<Task<T>> getResult)
+            IEnumerator routine,
+            TaskCompletionSource<T> completion,
+            Func<Task<T>> getResult)
         {
             var routines = new Stack<IEnumerator>();
             routines.Push(routine);
@@ -932,6 +1020,7 @@ namespace QuietNoize.SaveKit
             }
 
             s_currentOperationName = null;
+            s_isBusy = false;
         }
 
         #endregion
@@ -978,6 +1067,27 @@ namespace QuietNoize.SaveKit
             }
 
             return objectScene == targetScene;
+        }
+
+        private static void InvokeEvent(Action callback, string eventName)
+        {
+            if (callback == null)
+                return;
+
+            foreach (Action handler in callback.GetInvocationList())
+            {
+                try
+                {
+                    handler.Invoke();
+                }
+                catch (Exception exception)
+                {
+                    LogException(new Exception(
+                        $"An exception occurred in '{eventName}' event handler.",
+                        exception
+                    ));
+                }
+            }
         }
 
         #endregion

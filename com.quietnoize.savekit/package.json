@@ -1,7 +1,8 @@
 {
     "name": "com.quietnoize.savekit",
     "displayName": "QuietNoize's SaveKit",
-    "version": "0.4.0",
+    "version": "0.5.2",
+    "unity": "2021.3",
     "description": "A flexible save system for Unity with scene state serialization and customizable component serializers.",
     "author": {
         "name": "QuietNoize",
