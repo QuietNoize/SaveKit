@@ -1,5 +1,6 @@
 # QuietNoize's SaveKit for Unity
-![SaveKit Cover](cover.png)
+<img src="logo.png" width="256">
+
 ![Unity](https://img.shields.io/badge/Unity-6%2B-222222?logo=unity)
 [![UPM](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FQuietNoize%2FSaveKit%2Fmain%2Fcom.quietnoize.savekit%2Fpackage.json&query=%24.version&label=UPM&logo=unity&color=222222)](https://github.com/QuietNoize/SaveKit/tree/main/com.quietnoize.savekit)
 [![License: CC BY-ND 4.0](https://img.shields.io/badge/License-CC%20BY%204.0-blue.svg)](LICENSE)
