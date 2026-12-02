@@ -33,7 +33,7 @@ Or add to `Packages/manifest.json`:
 }
 ```
 
-> **Requirements:** Unity 6 (2023.1+). Uses `JsonUtility` for serialization.
+> **Requirements:** Unity 6 (6000.0+). Uses `JsonUtility` for serialization.
 
 ## Setup
 
