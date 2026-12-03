@@ -10,7 +10,7 @@ namespace QuietNoize.SaveKit.Internal.IO
         private const string TempExtension = ".tmp";
         private const string BackupExtension = ".bak";
 
-        public static void Write(string content, string path)
+        public static void Write(string content, string path, bool compress)
         {
             if (content == null)
                 throw new ArgumentNullException(nameof(content));
@@ -18,6 +18,10 @@ namespace QuietNoize.SaveKit.Internal.IO
                 throw new ArgumentException("Target path cannot be null or empty.", nameof(path));
 
             EnsureDirectoryExists(path);
+
+            byte[] payload = compress
+                ? SaveCompression.Compress(content)
+                : Encoding.UTF8.GetBytes(content);
 
             string tempPath = path + TempExtension;
             string backupPath = path + BackupExtension;
@@ -31,10 +35,8 @@ namespace QuietNoize.SaveKit.Internal.IO
                     FileShare.None,
                     bufferSize: 4096,
                     useAsync: false))
-                using (var writer = new StreamWriter(stream, Encoding.UTF8))
                 {
-                    writer.Write(content);
-                    writer.Flush();
+                    stream.Write(payload, 0, payload.Length);
                     stream.Flush(flushToDisk: true);
                 }
 
@@ -52,7 +54,7 @@ namespace QuietNoize.SaveKit.Internal.IO
             }
         }
 
-        public static async Task WriteAsync(string content, string path)
+        public static async Task WriteAsync(string content, string path, bool compress)
         {
             if (content == null)
                 throw new ArgumentNullException(nameof(content));
@@ -60,6 +62,10 @@ namespace QuietNoize.SaveKit.Internal.IO
                 throw new ArgumentException("Target path cannot be null or empty.", nameof(path));
 
             EnsureDirectoryExists(path);
+
+            byte[] payload = compress
+                ? SaveCompression.Compress(content)
+                : Encoding.UTF8.GetBytes(content);
 
             string tempPath = path + TempExtension;
             string backupPath = path + BackupExtension;
@@ -73,10 +79,8 @@ namespace QuietNoize.SaveKit.Internal.IO
                     FileShare.None,
                     bufferSize: 4096,
                     useAsync: true))
-                using (var writer = new StreamWriter(stream, Encoding.UTF8))
                 {
-                    await writer.WriteAsync(content).ConfigureAwait(false);
-                    await writer.FlushAsync().ConfigureAwait(false);
+                    await stream.WriteAsync(payload, 0, payload.Length).ConfigureAwait(false);
                     stream.Flush(flushToDisk: true);
                 }
 
@@ -105,7 +109,8 @@ namespace QuietNoize.SaveKit.Internal.IO
                 return null;
             }
 
-            return File.ReadAllText(path, Encoding.UTF8);
+            byte[] data = File.ReadAllBytes(path);
+            return SaveCompression.DecompressOrPlainText(data);
         }
 
         public static async Task<string> ReadAsync(string path)
@@ -119,10 +124,21 @@ namespace QuietNoize.SaveKit.Internal.IO
                 return null;
             }
 
-            using (var reader = new StreamReader(path, Encoding.UTF8))
+            byte[] data;
+            using (var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 4096,
+                useAsync: true))
+            using (var buffer = new MemoryStream())
             {
-                return await reader.ReadToEndAsync().ConfigureAwait(false);
+                await stream.CopyToAsync(buffer).ConfigureAwait(false);
+                data = buffer.ToArray();
             }
+
+            return SaveCompression.DecompressOrPlainText(data);
         }
 
         private static void EnsureDirectoryExists(string filePath)

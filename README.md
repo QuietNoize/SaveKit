@@ -13,7 +13,7 @@
 - Destroyed and runtime-spawned objects are tracked
 - Per-component `On Pre Load` / `On Post Load` UnityEvents and script callbacks
 - Custom serializer definitions for components that need special handling
-- Async API with progress callbacks
+- Async API with progress callbacks, optional GZip compression, and version/identifier checks
 
 ## Installation
 
@@ -84,6 +84,17 @@ public class SaveMenu : MonoBehaviour
 
 Loading restores the saved set of active scenes, then applies the saved state to every tracked object.
 
+### Compression
+
+Pass `compress: true` to write GZip-compressed save files:
+
+```csharp
+await SaveManager.SaveGameToFileAsync(path, compress: true);
+await SaveManager.SaveGameToFileAsync(path, p => progressBar.value = p, compress: true);
+```
+
+`LoadGameFromFileAsync` detects GZip-compressed and plain JSON files automatically, so existing uncompressed saves continue to load without changes.
+
 ### Progress callback
 
 ```csharp
@@ -92,6 +103,18 @@ await SaveManager.LoadGameFromFileAsync(path, p => progressBar.value = p);
 ```
 
 `p` goes from `0` to `1`.
+
+### Version & game identifier validation
+
+Each save records `Application.identifier` and `Application.version`. On load:
+- If `Application.identifier` does not match, `LoadGameFromFileAsync` throws `InvalidOperationException`.
+- If `Application.version` differs, `SaveManager.OnVersionMismatch` is invoked with `(savedVersion, currentVersion)` and loading throws `InvalidOperationException`, unless `ignoreVersionMismatch: true` is passed:
+
+```csharp
+// Force-load a save from another version (e.g. after user confirmation)
+await SaveManager.LoadGameFromFileAsync(path, ignoreVersionMismatch: true);
+await SaveManager.LoadGameFromFileAsync(path, p => progressBar.value = p, ignoreVersionMismatch: true);
+```
 
 ### Error handling
 
@@ -129,24 +152,27 @@ Objects in `DontDestroyOnLoad` are saved and restored as well.
 
 ### Events
 
-Both `SaveManager` and `SceneLoader` expose static `Action` events to react to operations globally (for example, showing a loading screen or pausing input).
+Both `SaveManager` and `SceneLoader` expose static events to react to operations globally (for example, showing a loading screen or pausing input).
 
 **`SaveManager`**:
-- `OnSaveStarted` / `OnSaveCompleted`
-- `OnLoadStarted` / `OnLoadCompleted`
+- `OnSaveStarted` / `OnSaveSucceeded` / `OnSaveFailed` (`Action<Exception>`) / `OnSaveCompleted`
+- `OnLoadStarted` / `OnLoadSucceeded` / `OnLoadFailed` (`Action<Exception>`) / `OnLoadCompleted`
+- `OnVersionMismatch` (`Action<string, string>` — saved version, current `Application.version`)
 
 **`SceneLoader`**:
 - `OnLoadStarted` / `OnLoadCompleted` (`LoadSceneAsync`)
 - `OnLoadAdditiveStarted` / `OnLoadAdditiveCompleted` (`LoadSceneAdditiveAsync`)
 - `OnUnloadStarted` / `OnUnloadCompleted` (`UnloadSceneAsync`)
 
-`*Completed` events are guaranteed to fire even if an operation throws, and exceptions inside event handlers are caught and logged without interrupting the operation or other subscribers.
+`*Succeeded` events fire only when the operation finishes without errors, `*Failed` events pass the thrown `Exception`, and `*Completed` events are guaranteed to fire even if an operation throws. Exceptions inside event handlers are caught and logged without interrupting the operation or other subscribers.
 
 ```csharp
 void OnEnable()
 {
     SaveManager.OnSaveStarted += ShowSavingIndicator;
     SaveManager.OnSaveCompleted += HideSavingIndicator;
+    SaveManager.OnLoadFailed += ShowErrorDialog;
+    SaveManager.OnVersionMismatch += ShowVersionWarning;
     SceneLoader.OnLoadStarted += ShowLoadingScreen;
     SceneLoader.OnLoadCompleted += HideLoadingScreen;
 }
@@ -155,6 +181,8 @@ void OnDisable()
 {
     SaveManager.OnSaveStarted -= ShowSavingIndicator;
     SaveManager.OnSaveCompleted -= HideSavingIndicator;
+    SaveManager.OnLoadFailed -= ShowErrorDialog;
+    SaveManager.OnVersionMismatch -= ShowVersionWarning;
     SceneLoader.OnLoadStarted -= ShowLoadingScreen;
     SceneLoader.OnLoadCompleted -= HideLoadingScreen;
 }
@@ -218,5 +246,5 @@ The definition is discovered automatically—nothing needs to be registered. Pro
 
 - **What can be saved:** field types supported by Unity's `JsonUtility`, plus arrays and generic collections (`List<T>`, `Stack<T>`, …) of them. Dictionaries are not supported. Unity object references are not supported.
 - Scalar values are written to the save file only if they **changed since `Awake`**; non-null collections are always serialized.
-- Saves are plain JSON text.
+- Saves are UTF-8 JSON (optionally GZip-compressed when `compress: true` is passed) with atomic writes and `.bak` backups; compressed and uncompressed files are detected automatically on load.
 - Saved types are stored by assembly-qualified name. Renaming or moving a saved component class will break existing saves.

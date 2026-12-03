@@ -39,6 +39,17 @@ namespace QuietNoize.SaveKit
         public static event Action OnSaveCompleted;
 
         /// <summary>
+        /// Invoked when a save operation fails.
+        /// </summary>
+        /// <param name="exception">The exception that caused the save operation to fail.</param>
+        public static event Action<Exception> OnSaveFailed;
+
+        /// <summary>
+        /// Invoked when a save operation completes successfully.
+        /// </summary>
+        public static event Action OnSaveSucceeded;
+
+        /// <summary>
         /// Invoked when a load operation starts.
         /// </summary>
         public static event Action OnLoadStarted;
@@ -47,6 +58,22 @@ namespace QuietNoize.SaveKit
         /// Invoked when a load operation completes.
         /// </summary>
         public static event Action OnLoadCompleted;
+
+        /// <summary>
+        /// Invoked when a load operation fails.
+        /// </summary>
+        /// <param name="exception">The exception that caused the load operation to fail.</param>
+        public static event Action<Exception> OnLoadFailed;
+
+        /// <summary>
+        /// Invoked when a load operation completes successfully.
+        /// </summary>
+        public static event Action OnLoadSucceeded;
+
+        /// <summary>
+        /// Invoked when a save file's version differs from the current application version.
+        /// </summary>
+        public static event Action<string, string> OnVersionMismatch;
 
         /// <summary>
         /// Indicates whether the manager is currently performing an operation.
@@ -59,20 +86,110 @@ namespace QuietNoize.SaveKit
         /// Saves the current game state to a file.
         /// </summary>
         /// <param name="pathToFile">The path to the save file.</param>
+        /// <returns>A task representing the asynchronous save operation.</returns>
+        public static Task SaveGameToFileAsync(string pathToFile)
+        {
+            return SaveGameToFileAsync(pathToFile, null, false);
+        }
+
+        /// <summary>
+        /// Saves the current game state to a file.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
         /// <param name="progressHandler">
-        /// An optional callback invoked with the save progress, ranging from 0 to 1.
+        /// A callback invoked with the save progress, ranging from 0 to 1.
         /// </param>
         /// <returns>A task representing the asynchronous save operation.</returns>
         public static Task SaveGameToFileAsync(
             string pathToFile,
-            Action<float> progressHandler = null)
+            Action<float> progressHandler)
+        {
+            return SaveGameToFileAsync(pathToFile, progressHandler, false);
+        }
+
+        /// <summary>
+        /// Saves the current game state to a file.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <param name="compress">
+        /// Whether to compress the save file.
+        /// </param>
+        /// <returns>A task representing the asynchronous save operation.</returns>
+        public static Task SaveGameToFileAsync(
+            string pathToFile,
+            bool compress)
+        {
+            return SaveGameToFileAsync(pathToFile, null, compress);
+        }
+
+        /// <summary>
+        /// Saves the current game state to a file.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <param name="progressHandler">
+        /// An optional callback invoked with the save progress, ranging from 0 to 1.
+        /// </param>
+        /// <param name="compress">Whether to compress the save file.</param>
+        /// <returns>A task representing the asynchronous save operation.</returns>
+        public static Task SaveGameToFileAsync(
+            string pathToFile,
+            Action<float> progressHandler,
+            bool compress)
         {
             var reporter = new ProgressReporter(progressHandler);
 
-            return StartOperation(
-                nameof(SaveGameToFileAsync),
-                SaveGameToFileAsyncRoutine(pathToFile, reporter)
-            );
+            try
+            {
+                return StartOperation(
+                    nameof(SaveGameToFileAsync),
+                    SaveGameToFileAsyncRoutine(pathToFile, reporter, compress)
+                );
+            }
+            catch (Exception ex)
+            {
+                InvokeEvent(OnSaveFailed, nameof(OnSaveFailed), ex);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Loads the game state from a file, restoring the active scenes and their saved states.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <returns>A task representing the asynchronous load operation.</returns>
+        public static Task LoadGameFromFileAsync(string pathToFile)
+        {
+            return LoadGameFromFileAsync(pathToFile, null, false);
+        }
+
+        /// <summary>
+        /// Loads the game state from a file, restoring the active scenes and their saved states.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <param name="progressHandler">
+        /// A callback invoked with the load progress, ranging from 0 to 1.
+        /// </param>
+        /// <returns>A task representing the asynchronous load operation.</returns>
+        public static Task LoadGameFromFileAsync(
+            string pathToFile,
+            Action<float> progressHandler)
+        {
+            return LoadGameFromFileAsync(pathToFile, progressHandler, false);
+        }
+
+        /// <summary>
+        /// Loads the game state from a file, restoring the active scenes and their saved states.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <param name="ignoreVersionMismatch">
+        /// Whether to continue loading even if the save version differs from the current application version.
+        /// </param>
+        /// <returns>A task representing the asynchronous load operation.</returns>
+        public static Task LoadGameFromFileAsync(
+            string pathToFile,
+            bool ignoreVersionMismatch)
+        {
+            return LoadGameFromFileAsync(pathToFile, null, ignoreVersionMismatch);
         }
 
         /// <summary>
@@ -82,17 +199,29 @@ namespace QuietNoize.SaveKit
         /// <param name="progressHandler">
         /// An optional callback invoked with the load progress, ranging from 0 to 1.
         /// </param>
+        /// <param name="ignoreVersionMismatch">
+        /// Whether to continue loading even if the save version differs from the current application version.
+        /// </param>
         /// <returns>A task representing the asynchronous load operation.</returns>
         public static async Task LoadGameFromFileAsync(
             string pathToFile,
-            Action<float> progressHandler = null)
+            Action<float> progressHandler,
+            bool ignoreVersionMismatch)
         {
             var reporter = new ProgressReporter(progressHandler);
 
-            await StartOperation(
-                nameof(LoadGameFromFileAsync),
-                LoadGameFromFileAsyncRoutine(pathToFile, reporter)
-            );
+            try
+            {
+                await StartOperation(
+                    nameof(LoadGameFromFileAsync),
+                    LoadGameFromFileAsyncRoutine(pathToFile, reporter, ignoreVersionMismatch)
+                );
+            }
+            catch (Exception ex)
+            {
+                InvokeEvent(OnLoadFailed, nameof(OnLoadFailed), ex);
+                throw;
+            }
         }
 
         #endregion
@@ -173,7 +302,8 @@ namespace QuietNoize.SaveKit
 
         private static IEnumerator SaveGameToFileAsyncRoutine(
             string pathToFile,
-            ProgressReporter reporter)
+            ProgressReporter reporter,
+            bool compress)
         {
             try
             {
@@ -195,9 +325,10 @@ namespace QuietNoize.SaveKit
 
                 string json = JsonSaveSerializer.ToJson(snapshot);
 
-                Task writeTask = SaveFileIO.WriteAsync(json, pathToFile);
+                Task writeTask = SaveFileIO.WriteAsync(json, pathToFile, compress);
                 yield return writeTask;
 
+                InvokeEvent(OnSaveSucceeded, nameof(OnSaveSucceeded));
                 reporter.Complete();
             }
             finally
@@ -208,7 +339,8 @@ namespace QuietNoize.SaveKit
 
         private static IEnumerator LoadGameFromFileAsyncRoutine(
             string pathToFile,
-            ProgressReporter reporter)
+            ProgressReporter reporter,
+            bool ignoreVersionMismatch)
         {
             try
             {
@@ -222,6 +354,22 @@ namespace QuietNoize.SaveKit
                 reporter.Report(0.05f);
 
                 var gameSnapshot = JsonSaveSerializer.FromJson<GameSnapshot>(json);
+
+                if (gameSnapshot.GameIdentifier != Application.identifier)
+                {
+                    throw new InvalidOperationException(
+                        "The save file belongs to a different game."
+                    );
+                }
+
+                if (!ignoreVersionMismatch && gameSnapshot.GameVersion != Application.version)
+                {
+                    OnVersionMismatch?.Invoke(gameSnapshot.GameVersion, Application.version);
+
+                    throw new InvalidOperationException(
+                        $"Save version mismatch: expected '{Application.version}', got '{gameSnapshot.GameVersion}'."
+                    );
+                }
 
                 s_sceneSnapshots = gameSnapshot.SceneSnapshots.ToList();
 
@@ -245,6 +393,7 @@ namespace QuietNoize.SaveKit
                     )
                 );
 
+                InvokeEvent(OnLoadSucceeded, nameof(OnLoadSucceeded));
                 reporter.Complete();
             }
             finally
@@ -1079,6 +1228,27 @@ namespace QuietNoize.SaveKit
                 try
                 {
                     handler.Invoke();
+                }
+                catch (Exception exception)
+                {
+                    LogException(new Exception(
+                        $"An exception occurred in '{eventName}' event handler.",
+                        exception
+                    ));
+                }
+            }
+        }
+
+        private static void InvokeEvent<T>(Action<T> callback, string eventName, T obj)
+        {
+            if (callback == null)
+                return;
+
+            foreach (Action<T> handler in callback.GetInvocationList())
+            {
+                try
+                {
+                    handler.Invoke(obj);
                 }
                 catch (Exception exception)
                 {
