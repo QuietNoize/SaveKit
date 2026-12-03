@@ -96,11 +96,29 @@ namespace QuietNoize.SaveKit.Internal.IO
 
         public static string Read(string path)
         {
+            if (string.IsNullOrWhiteSpace(path))
+                throw new ArgumentException("Target path cannot be null or empty.", nameof(path));
+
+            if (!File.Exists(path))
+            {
+                UnityEngine.Debug.LogWarning($"[{nameof(SaveFileIO)}] File not found at '{path}'.");
+                return null;
+            }
+
             return File.ReadAllText(path, Encoding.UTF8);
         }
 
         public static async Task<string> ReadAsync(string path)
         {
+            if (string.IsNullOrWhiteSpace(path))
+                throw new ArgumentException("Target path cannot be null or empty.", nameof(path));
+
+            if (!File.Exists(path))
+            {
+                UnityEngine.Debug.LogWarning($"[{nameof(SaveFileIO)}] File not found at '{path}'.");
+                return null;
+            }
+
             using (var reader = new StreamReader(path, Encoding.UTF8))
             {
                 return await reader.ReadToEndAsync().ConfigureAwait(false);
@@ -139,10 +157,10 @@ namespace QuietNoize.SaveKit.Internal.IO
                     File.Delete(filePath);
                 }
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
                 UnityEngine.Debug.LogWarning(
-                    $"[SaveFileIO] Failed to clean up temporary file '{filePath}': {ex.Message}"
+                    $"[{nameof(SaveFileIO)}] Failed to clean up temporary file '{filePath}': {ex.Message}"
                 );
             }
         }
