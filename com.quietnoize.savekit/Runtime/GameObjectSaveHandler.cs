@@ -28,6 +28,10 @@ namespace QuietNoize.SaveKit
 
         private List<ComponentSerializer> m_componentsToSave = new();
 
+#if UNITY_EDITOR
+        private const int ChildOrderStep = 1000;
+#endif
+
         internal override int Order => m_order;
 
         #region Unity Lifecycle
@@ -112,6 +116,15 @@ namespace QuietNoize.SaveKit
 
         internal void ApplyComponentSnapshots(ComponentSnapshot[] snapshots)
         {
+            if (snapshots == null || snapshots.Length == 0)
+            {
+                Debug.LogWarning(
+                    $"[{nameof(GameObjectSaveHandler)}] No component snapshots to apply on '{gameObject.name}'.",
+                    gameObject
+                );
+                return;
+            }
+
             List<Component> assignedComponents = new();
 
             foreach (var snapshot in snapshots)
@@ -180,7 +193,13 @@ namespace QuietNoize.SaveKit
         private void CreateTombstone()
         {
             if (m_identifier == null)
-                throw new ArgumentNullException(nameof(m_identifier));
+            {
+                Debug.LogError(
+                    $"[{nameof(GameObjectSaveHandler)}] Cannot create tombstone for '{gameObject.name}': m_identifier is null.",
+                    gameObject
+                );
+                return;
+            }
 
             Type identifierType = this.m_identifier.GetType();
             string id = m_identifier.Id;
@@ -199,6 +218,13 @@ namespace QuietNoize.SaveKit
         {
             SetupIdentifier();
             UpdatePrefabPath();
+        }
+
+        void Reset()
+        {
+            SetupIdentifier();
+            UpdatePrefabPath();
+            UpdateChildLoadOrder();
         }
 
         private void UpdatePrefabPath()
@@ -234,6 +260,45 @@ namespace QuietNoize.SaveKit
             );
 
             m_prefabPath = System.IO.Path.ChangeExtension(m_prefabPath, null);
+        }
+
+        private void UpdateChildLoadOrder()
+        {
+            if (string.IsNullOrEmpty(m_prefabPath))
+                return;
+
+            int depth = GetHierarchyDepth(transform, out Transform mainParent);
+
+            int baseOrder = 0;
+            if (mainParent != null &&
+                mainParent.TryGetComponent<GameObjectSaveHandler>(out var rootHandler))
+            {
+                baseOrder = rootHandler.Order;
+            }
+
+            int calculatedOrder = baseOrder + depth * ChildOrderStep;
+
+            if (m_order != calculatedOrder)
+            {
+                m_order = calculatedOrder;
+                EditorUtility.SetDirty(this);
+            }
+        }
+
+        private static int GetHierarchyDepth(Transform target, out Transform mainParent)
+        {
+            int depth = 0;
+            mainParent = null;
+
+            Transform current = target.parent;
+            while (current != null)
+            {
+                mainParent = current;
+                depth++;
+                current = current.parent;
+            }
+
+            return depth;
         }
 #endif
 

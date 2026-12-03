@@ -21,6 +21,13 @@ namespace QuietNoize.SaveKit.Identification
 
         protected override bool CanGenerateId => CanGenerateIdCheck();
 
+        protected override void Awake()
+        {
+            base.Awake();
+
+            m_isUniqueInstance = HasUniqueParentInstance();
+        }
+
         protected override byte[] GenerateNewId()
         {
             var guid = new Guid();
@@ -47,6 +54,24 @@ namespace QuietNoize.SaveKit.Identification
         protected override void ResetId()
         {
             m_id = Guid.Empty.ToByteArray();
+        }
+
+        private bool HasUniqueParentInstance()
+        {
+            Transform current = transform.parent;
+
+            while (current != null)
+            {
+                if (current.TryGetComponent<GuidIdentifier>(out var parentGuid) &&
+                    parentGuid.m_isUniqueInstance)
+                {
+                    return true;
+                }
+
+                current = current.parent;
+            }
+
+            return false;
         }
 
         private bool CanGenerateIdCheck()

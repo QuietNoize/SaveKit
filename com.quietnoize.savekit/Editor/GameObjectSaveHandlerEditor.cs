@@ -345,7 +345,7 @@ namespace QuietNoize.SaveKit.Editor
             if (GUI.Button(
                 buttonRect,
                 new GUIContent(
-                    "+  Add Component",
+                    "+  Track Component",
                     "Select a component to add to the serialization definitions."
                 ),
                 m_addComponentButtonStyle))

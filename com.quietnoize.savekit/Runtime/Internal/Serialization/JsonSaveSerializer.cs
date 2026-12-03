@@ -10,8 +10,6 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             if (ReferenceEquals(value, null))
                 throw new ArgumentNullException(nameof(value));
 
-            Type valueType = value.GetType();
-
             return JsonUtility.ToJson(value, prettyPrint);
         }
 
@@ -22,8 +20,6 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                     "JSON cannot be null or empty.",
                     nameof(json)
                 );
-
-            Type targetType = typeof(T);
 
             return JsonUtility.FromJson<T>(json);
         }
