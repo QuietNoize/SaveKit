@@ -77,8 +77,6 @@ public class SaveMenu : MonoBehaviour
 
     public async void Load()
     {
-        if (!File.Exists(Path)) return;
-
         await SaveManager.LoadGameFromFileAsync(Path);
     }
 }
