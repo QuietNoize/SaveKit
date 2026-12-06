@@ -19,6 +19,16 @@ namespace QuietNoize.SaveKit.Tests
         public Vector3 Anchor;
     }
 
+    /// <summary>
+    /// Custom metadata that a game attaches to a save (slot title, playtime, ...).
+    /// </summary>
+    [Serializable]
+    internal class TestSaveMetadata
+    {
+        public string Title;
+        public int PlaytimeSeconds;
+    }
+
     [Serializable]
     internal class TestQuest
     {
@@ -40,6 +50,7 @@ namespace QuietNoize.SaveKit.Tests
         public bool IsAlert;
         public Vector3 Target = Vector3.zero;
         public TestMood Mood = TestMood.Calm;
+        public int? Bonus;
 
         // Nested / composite values
         public TestInventory Inventory;

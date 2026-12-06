@@ -118,8 +118,7 @@ namespace QuietNoize.SaveKit.Tests
         public static void DestroyAllTombstones()
         {
             TombstoneSaveHandler[] tombstones = Object.FindObjectsByType<TombstoneSaveHandler>(
-                FindObjectsInactive.Include,
-                FindObjectsSortMode.None
+                FindObjectsInactive.Include
             );
 
             foreach (TombstoneSaveHandler tombstone in tombstones)

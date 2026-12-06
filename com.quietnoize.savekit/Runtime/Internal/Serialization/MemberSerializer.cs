@@ -44,15 +44,8 @@ namespace QuietNoize.SaveKit.Internal.Serialization
 
         internal bool IsDirty(object value)
         {
-            Type memberType = MemberType;
-            Type valueType = value?.GetType();
-
-            bool isCollection =
-                IsCollection(memberType) ||
-                IsCollection(valueType);
-
-            if (isCollection)
-                return m_initialValue != null || value != null;
+            if (IsCollection(MemberType) || IsCollection(value?.GetType()))
+                return true;
 
             return !Equals(m_initialValue, value);
         }

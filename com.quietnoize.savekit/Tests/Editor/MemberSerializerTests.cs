@@ -121,14 +121,60 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [Test]
-        public void IsDirty_NullCollectionThatStaysNull_IsFalse()
+        public void IsDirty_Array_IsAlwaysDirty()
+        {
+            MemberSerializer serializer = For<int[]>("Scores");
+            serializer.OnAwake(m_behaviour);
+
+            Assert.IsTrue(serializer.IsDirty(serializer.GetValue(m_behaviour)));
+        }
+
+        [Test]
+        public void IsDirty_NullCollectionThatStaysNull_IsStillDirty()
+        {
+            // The decision is made by the declared member type, not by the current value,
+            // so a collection is saved even when it is null both at start and at save time.
+            m_behaviour.Numbers = null;
+
+            MemberSerializer serializer = For<List<int>>("Numbers");
+            serializer.OnAwake(m_behaviour);
+
+            Assert.IsTrue(serializer.IsDirty(serializer.GetValue(m_behaviour)));
+        }
+
+        [Test]
+        public void IsDirty_NullCollection_IsSavedAsNullSnapshot()
         {
             m_behaviour.Numbers = null;
 
             MemberSerializer serializer = For<List<int>>("Numbers");
             serializer.OnAwake(m_behaviour);
 
+            object value = serializer.GetValue(m_behaviour);
+
+            Assert.IsTrue(serializer.IsDirty(value));
+            Assert.IsInstanceOf<CollectionSnapshot>(serializer.ToSnapshot(value));
+            Assert.IsNull(serializer.ToSnapshot(value).Value);
+        }
+
+        [Test]
+        public void IsDirty_NullableThatStaysNull_IsFalse()
+        {
+            MemberSerializer serializer = For<int?>("Bonus");
+            serializer.OnAwake(m_behaviour);
+
             Assert.IsFalse(serializer.IsDirty(serializer.GetValue(m_behaviour)));
+        }
+
+        [Test]
+        public void IsDirty_NullableThatGetsAValue_IsTrue()
+        {
+            MemberSerializer serializer = For<int?>("Bonus");
+            serializer.OnAwake(m_behaviour);
+
+            m_behaviour.Bonus = 3;
+
+            Assert.IsTrue(serializer.IsDirty(serializer.GetValue(m_behaviour)));
         }
 
         // ---- Snapshots -------------------------------------------------------------
@@ -229,6 +275,30 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [Test]
+        public void ApplySnapshot_NullForNullableMember_SetsNull()
+        {
+            m_behaviour.Bonus = 5;
+
+            MemberSerializer serializer = For<int?>("Bonus");
+            MemberSnapshotBase snapshot = serializer.ToSnapshot(null);
+
+            serializer.ApplySnapshot(m_behaviour, snapshot);
+
+            Assert.IsNull(m_behaviour.Bonus);
+        }
+
+        [Test]
+        public void ApplySnapshot_UnderlyingValueForNullableMember_IsAssigned()
+        {
+            MemberSerializer serializer = For<int?>("Bonus");
+            MemberSnapshotBase snapshot = serializer.ToSnapshot(7);
+
+            serializer.ApplySnapshot(m_behaviour, snapshot);
+
+            Assert.AreEqual(7, m_behaviour.Bonus);
+        }
+
+        [Test]
         public void ApplySnapshot_WritesPrivateFieldDeclaredInBaseClass()
         {
             var derived = m_go.AddComponent<SaveKitTestDerivedBehaviour>();
@@ -276,6 +346,21 @@ namespace QuietNoize.SaveKit.Tests
             serializer.ApplySnapshot(m_behaviour, snapshot);
 
             Assert.AreEqual(100, m_behaviour.Health);
+        }
+
+        [Test]
+        public void ApplySnapshot_ValueOfWrongTypeForNullableMember_WarnsAndKeepsCurrentValue()
+        {
+            LogAssert.Expect(LogType.Warning, new Regex("Value type mismatch"));
+
+            m_behaviour.Bonus = 1;
+
+            MemberSerializer serializer = For<int?>("Bonus");
+            var snapshot = new ValueSnapshot("Bonus", typeof(string).AssemblyQualifiedName, "oops");
+
+            serializer.ApplySnapshot(m_behaviour, snapshot);
+
+            Assert.AreEqual(1, m_behaviour.Bonus);
         }
 
         [Test]

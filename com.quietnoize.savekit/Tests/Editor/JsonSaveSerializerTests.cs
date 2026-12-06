@@ -1,6 +1,7 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
+    using QuietNoize.SaveKit.Data;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.Serialization;
     using System;
@@ -10,8 +11,10 @@ namespace QuietNoize.SaveKit.Tests
         private static GameSnapshot Sample()
         {
             return new GameSnapshot(
+                "test_save",
                 new[] { "Level1" },
-                new[] { new SceneSnapshot("Level1", Array.Empty<GameObjectSnapshot>()) }
+                new[] { new SceneSnapshot("Level1", Array.Empty<GameObjectSnapshot>()) },
+                null
             );
         }
 
@@ -27,6 +30,29 @@ namespace QuietNoize.SaveKit.Tests
         public void FromJson_EmptyInput_Throws(string json)
         {
             Assert.Throws<ArgumentException>(() => JsonSaveSerializer.FromJson<GameSnapshot>(json));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   ")]
+        public void TryFromJson_EmptyInput_ReturnsFalse(string json)
+        {
+            Assert.IsFalse(JsonSaveSerializer.TryFromJson<GameSnapshot>(json, out _));
+        }
+
+        [Test]
+        public void TryFromJson_MalformedJson_ReturnsFalse()
+        {
+            Assert.IsFalse(JsonSaveSerializer.TryFromJson<GameSnapshot>("{ this is not json", out _));
+        }
+
+        [Test]
+        public void TryFromJson_ValidJson_ReturnsSnapshot()
+        {
+            string json = JsonSaveSerializer.ToJson(Sample());
+
+            Assert.IsTrue(JsonSaveSerializer.TryFromJson(json, out GameSnapshot restored));
+            CollectionAssert.AreEqual(new[] { "Level1" }, restored.ActiveScenes);
         }
 
         [Test]

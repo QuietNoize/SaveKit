@@ -94,6 +94,42 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [Test]
+        public void Write_OverExistingFile_KeepsThePreviousVersionAsBackup()
+        {
+            string path = PathFor("slot1.json");
+
+            SaveFileIO.Write("first", path, compress: false);
+            SaveFileIO.Write("second", path, compress: false);
+
+            Assert.AreEqual("second", SaveFileIO.Read(path));
+            Assert.AreEqual("first", SaveFileIO.Read(path + ".bak"));
+            Assert.IsFalse(File.Exists(path + ".tmp"), "The temp file must be gone after a successful write.");
+        }
+
+        [Test]
+        public void Write_NullContent_Throws()
+        {
+            Assert.Throws<ArgumentNullException>(() =>
+                SaveFileIO.Write(null, PathFor("slot1.json"), compress: false));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   ")]
+        public void Write_EmptyPath_Throws(string path)
+        {
+            Assert.Throws<ArgumentException>(() => SaveFileIO.Write("x", path, compress: false));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   ")]
+        public void Read_EmptyPath_Throws(string path)
+        {
+            Assert.Throws<ArgumentException>(() => SaveFileIO.Read(path));
+        }
+
+        [Test]
         public void Read_MissingFile_LogsWarningAndReturnsNull()
         {
             LogAssert.Expect(LogType.Warning, new Regex(@"\[SaveFileIO\] File not found"));
@@ -112,6 +148,75 @@ namespace QuietNoize.SaveKit.Tests
 
             Assert.IsTrue(File.Exists(path));
             Assert.AreEqual("x", SaveFileIO.Read(path));
+        }
+
+        // ---- Reading a whole folder ------------------------------------------------
+
+        // A real save folder: a save, its backup and a half-written temp file.
+        private void CreateFolderWithBackupAndTempFile()
+        {
+            SaveFileIO.Write("old", PathFor("a.json"), compress: false);
+            SaveFileIO.Write("one", PathFor("a.json"), compress: false); // leaves a.json.bak
+            SaveFileIO.Write("three", PathFor("c.json"), compress: true);
+
+            File.WriteAllText(PathFor("b.json.tmp"), "half-written");
+        }
+
+        [Test]
+        public void ReadAll_ReturnsEverySave_AndIgnoresBackupAndTempFiles()
+        {
+            CreateFolderWithBackupAndTempFile();
+
+            CollectionAssert.AreEquivalent(
+                new[] { "one", "three" },
+                SaveFileIO.ReadAll(m_directory)
+            );
+        }
+
+        [Test]
+        public void ReadAll_SkipsEmptyFiles_AndWarns()
+        {
+            SaveFileIO.Write("one", PathFor("a.json"), compress: false);
+            File.WriteAllBytes(PathFor("empty.json"), new byte[0]);
+
+            LogAssert.Expect(LogType.Warning, new Regex("is empty or could not be read"));
+
+            CollectionAssert.AreEqual(new[] { "one" }, SaveFileIO.ReadAll(m_directory));
+        }
+
+        [Test]
+        public void ReadAll_MissingDirectory_ReturnsEmptyAndWarns()
+        {
+            LogAssert.Expect(LogType.Warning, new Regex("Directory not found"));
+
+            Assert.IsEmpty(SaveFileIO.ReadAll(PathFor("no_such_folder")));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        public void ReadAll_EmptyPath_Throws(string directory)
+        {
+            Assert.Throws<ArgumentException>(() => SaveFileIO.ReadAll(directory));
+        }
+
+        [Test]
+        public void ReadAllWithPaths_MapsEachSaveToItsContent_AndIgnoresBackupAndTempFiles()
+        {
+            CreateFolderWithBackupAndTempFile();
+
+            var result = SaveFileIO.ReadAllWithPaths(m_directory);
+
+            Assert.AreEqual(2, result.Count);
+            Assert.AreEqual("one", result[PathFor("a.json")]);
+            Assert.AreEqual("three", result[PathFor("c.json")]);
+        }
+
+        [Test]
+        public void ReadAllWithPaths_MissingDirectory_ReturnsNullAndWarns()
+        {
+            LogAssert.Expect(LogType.Warning, new Regex("Directory not found"));
+
+            Assert.IsNull(SaveFileIO.ReadAllWithPaths(PathFor("no_such_folder")));
         }
 
         // ---- Asynchronous ----------------------------------------------------------
@@ -153,6 +258,74 @@ namespace QuietNoize.SaveKit.Tests
             Assert.IsFalse(read.IsFaulted, read.Exception?.ToString());
 
             Assert.AreEqual(content, read.Result);
+        }
+
+        [UnityTest]
+        public IEnumerator WriteAsync_OverExistingFile_KeepsThePreviousVersionAsBackup()
+        {
+            string path = PathFor("slot2.json");
+
+            Task first = SaveFileIO.WriteAsync("first", path, compress: false);
+            yield return new WaitUntil(() => first.IsCompleted);
+            Assert.IsFalse(first.IsFaulted, first.Exception?.ToString());
+
+            Task second = SaveFileIO.WriteAsync("second", path, compress: false);
+            yield return new WaitUntil(() => second.IsCompleted);
+            Assert.IsFalse(second.IsFaulted, second.Exception?.ToString());
+
+            Assert.AreEqual("second", SaveFileIO.Read(path));
+            Assert.AreEqual("first", SaveFileIO.Read(path + ".bak"));
+            Assert.IsFalse(File.Exists(path + ".tmp"), "The temp file must be gone after a successful write.");
+        }
+
+        [UnityTest]
+        public IEnumerator ReadAllAsync_ReturnsEverySave_AndIgnoresBackupAndTempFiles()
+        {
+            CreateFolderWithBackupAndTempFile();
+
+            Task<string[]> read = SaveFileIO.ReadAllAsync(m_directory);
+            yield return new WaitUntil(() => read.IsCompleted);
+            Assert.IsFalse(read.IsFaulted, read.Exception?.ToString());
+
+            CollectionAssert.AreEquivalent(new[] { "one", "three" }, read.Result);
+        }
+
+        [UnityTest]
+        public IEnumerator ReadAllAsync_MissingDirectory_ReturnsEmptyAndWarns()
+        {
+            LogAssert.Expect(LogType.Warning, new Regex("Directory not found"));
+
+            Task<string[]> read = SaveFileIO.ReadAllAsync(PathFor("no_such_folder"));
+            yield return new WaitUntil(() => read.IsCompleted);
+
+            Assert.IsFalse(read.IsFaulted, read.Exception?.ToString());
+            Assert.IsEmpty(read.Result);
+        }
+
+        [UnityTest]
+        public IEnumerator ReadAllWithPathsAsync_MapsEachSaveToItsContent_AndIgnoresBackupAndTempFiles()
+        {
+            CreateFolderWithBackupAndTempFile();
+
+            var read = SaveFileIO.ReadAllWithPathsAsync(m_directory);
+            yield return new WaitUntil(() => read.IsCompleted);
+            Assert.IsFalse(read.IsFaulted, read.Exception?.ToString());
+
+            Assert.AreEqual(2, read.Result.Count);
+            Assert.AreEqual("one", read.Result[PathFor("a.json")]);
+            Assert.AreEqual("three", read.Result[PathFor("c.json")]);
+        }
+
+        [UnityTest]
+        public IEnumerator ReadAllWithPathsAsync_MissingDirectory_ReturnsNullAndWarns()
+        {
+            LogAssert.Expect(LogType.Warning, new Regex("Directory not found"));
+
+            var read = SaveFileIO.ReadAllWithPathsAsync(PathFor("no_such_folder"));
+            yield return new WaitUntil(() => read.IsCompleted);
+
+            Assert.IsFalse(read.IsFaulted, read.Exception?.ToString());
+            Assert.IsNull(read.Result);
         }
 
         [UnityTest]

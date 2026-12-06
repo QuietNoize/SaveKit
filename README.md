@@ -13,7 +13,7 @@
 - Destroyed and runtime-spawned objects are tracked
 - Per-component `On Pre Load` / `On Post Load` UnityEvents and script callbacks
 - Custom serializer definitions for components that need special handling
-- Async API with progress callbacks, optional GZip compression, and version/identifier checks
+- Async API with progress callbacks, optional GZip compression, custom save metadata, snapshot browsing, and version/identifier checks
 
 ## Installation
 
@@ -57,7 +57,7 @@ For singleton prefabs (such as a **Player**), enable **`Unique Instance`** on th
 
 ## Usage
 
-All calls are `async` and return `Task`. Only one operation can run at a time—starting another while one is in progress throws `InvalidOperationException`. Check `SaveManager.IsBusy` or `SceneLoader.IsBusy` before starting a new operation.
+Most operations are `async` and return `Task` (or `Task<GameSnapshot[]>`). Only one operation can run at a time—starting another while one is in progress throws `InvalidOperationException`. Check `SaveManager.IsBusy` or `SceneLoader.IsBusy` before starting a new operation.
 
 ### Save / load a game file
 
@@ -104,16 +104,59 @@ await SaveManager.LoadGameFromFileAsync(path, p => progressBar.value = p);
 
 `p` goes from `0` to `1`.
 
+### Save metadata & snapshots
+
+You can attach custom `[Serializable]` metadata (such as a chapter name, playtime, or timestamp) when saving, list all valid saves in a folder as `GameSnapshot` structs, and load directly from a `GameSnapshot` without re-reading the file:
+
+```csharp
+using QuietNoize.SaveKit;
+using QuietNoize.SaveKit.Data;
+using System;
+using UnityEngine;
+
+[Serializable]
+public class SaveMetadata
+{
+    public string Chapter;
+    public float PlaytimeSeconds;
+}
+
+// Save with metadata (overloads also accept progressHandler and/or compress)
+var metadata = new SaveMetadata { Chapter = "Chapter 1", PlaytimeSeconds = 3600f };
+await SaveManager.SaveGameToFileAsync(path, metadata);
+await SaveManager.SaveGameToFileAsync(path, p => progressBar.value = p, compress: true, metadata);
+
+// List all valid saves in a directory (async with optional progress, or synchronous)
+GameSnapshot[] snapshots = await SaveManager.GetAllGameSnapshotsAsync(saveDirectory, p => progressBar.value = p);
+// Or synchronously:
+// GameSnapshot[] snapshots = SaveManager.GetAllGameSnapshots(saveDirectory);
+
+foreach (GameSnapshot snapshot in snapshots)
+{
+    Debug.Log($"{snapshot.SaveTitle} ({snapshot.GameVersion})");
+
+    if (snapshot.TryGetMetadata(out SaveMetadata meta))
+        Debug.Log($"Chapter: {meta.Chapter}, Playtime: {meta.PlaytimeSeconds}s");
+}
+
+// Load directly from a GameSnapshot
+await SaveManager.LoadGameFromSnapshotAsync(snapshots[0]);
+await SaveManager.LoadGameFromSnapshotAsync(snapshots[0], p => progressBar.value = p, ignoreVersionMismatch: false);
+```
+
+`GameSnapshot` exposes `SaveTitle` (the save file name without extension), `GameIdentifier`, `GameVersion`, `ActiveScenes`, `Metadata`, `GetMetadata<T>()`, and `TryGetMetadata<T>(out T metadata)`. Both `GetAllGameSnapshots` and `GetAllGameSnapshotsAsync` detect plain and GZip-compressed files automatically while skipping `.tmp`, `.bak`, and unreadable files.
+
 ### Version & game identifier validation
 
-Each save records `Application.identifier` and `Application.version`. On load:
-- If `Application.identifier` does not match, `LoadGameFromFileAsync` throws `InvalidOperationException`.
+Each save records `Application.identifier` and `Application.version`. On load (`LoadGameFromFileAsync` or `LoadGameFromSnapshotAsync`):
+- If `Application.identifier` does not match, loading throws `InvalidOperationException`.
 - If `Application.version` differs, `SaveManager.OnVersionMismatch` is invoked with `(savedVersion, currentVersion)` and loading throws `InvalidOperationException`, unless `ignoreVersionMismatch: true` is passed:
 
 ```csharp
 // Force-load a save from another version (e.g. after user confirmation)
 await SaveManager.LoadGameFromFileAsync(path, ignoreVersionMismatch: true);
 await SaveManager.LoadGameFromFileAsync(path, p => progressBar.value = p, ignoreVersionMismatch: true);
+await SaveManager.LoadGameFromSnapshotAsync(snapshot, ignoreVersionMismatch: true);
 ```
 
 ### Error handling
@@ -157,6 +200,7 @@ Both `SaveManager` and `SceneLoader` expose static events to react to operations
 **`SaveManager`**:
 - `OnSaveStarted` / `OnSaveSucceeded` / `OnSaveFailed` (`Action<Exception>`) / `OnSaveCompleted`
 - `OnLoadStarted` / `OnLoadSucceeded` / `OnLoadFailed` (`Action<Exception>`) / `OnLoadCompleted`
+- `OnGetAllGameSnapshotsStarted` / `OnGetAllGameSnapshotsSucceeded` / `OnGetAllGameSnapshotsFailed` (`Action<Exception>`) / `OnGetAllGameSnapshotsCompleted`
 - `OnVersionMismatch` (`Action<string, string>` — saved version, current `Application.version`)
 
 **`SceneLoader`**:

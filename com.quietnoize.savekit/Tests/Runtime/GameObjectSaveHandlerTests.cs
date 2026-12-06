@@ -1,6 +1,7 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
+    using QuietNoize.SaveKit.Data;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.Serialization;
     using QuietNoize.SaveKit.Serialization;
@@ -127,8 +128,10 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual(8, snapshot.ComponentSnapshots[0].Members.Length);
 
             var game = new GameSnapshot(
+                "test_save",
                 new[] { "Level1" },
-                new[] { new SceneSnapshot("Level1", new[] { snapshot }) }
+                new[] { new SceneSnapshot("Level1", new[] { snapshot }) },
+                null
             );
 
             GameSnapshot restored = JsonSaveSerializer.FromJson<GameSnapshot>(
@@ -233,6 +236,63 @@ namespace QuietNoize.SaveKit.Tests
 
             Assert.AreEqual(11, first.Health);
             Assert.AreEqual(22, second.Health);
+            yield return null;
+        }
+
+        // ---- Components that went missing ------------------------------------------
+
+        [UnityTest]
+        public IEnumerator Apply_ComponentThatWasRemoved_IsAddedBackAndRestored()
+        {
+            GameObjectSaveHandler handler = CreateHandler(
+                SaveKitTestUtil.UniqueName("Hero"), 0, out SaveKitTestBehaviour b, "Health");
+
+            b.Health = 42;
+            Assert.IsTrue(handler.TryGetSnapshot(out GameObjectSnapshot snapshot));
+
+            UnityEngine.Object.Destroy(b);
+            yield return null;
+            Assert.IsNull(handler.GetComponent<SaveKitTestBehaviour>());
+
+            handler.ApplyComponentSnapshots(snapshot.ComponentSnapshots);
+
+            var restored = handler.GetComponent<SaveKitTestBehaviour>();
+            Assert.IsNotNull(restored, "The missing component must be added back.");
+            Assert.AreEqual(42, restored.Health);
+        }
+
+        [UnityTest]
+        public IEnumerator Apply_WithoutSnapshots_WarnsAndChangesNothing()
+        {
+            GameObjectSaveHandler handler = CreateHandler(
+                SaveKitTestUtil.UniqueName("Hero"), 0, out SaveKitTestBehaviour b, "Health");
+
+            LogAssert.Expect(LogType.Warning, new Regex("No component snapshots"));
+            handler.ApplyComponentSnapshots(null);
+
+            LogAssert.Expect(LogType.Warning, new Regex("No component snapshots"));
+            handler.ApplyComponentSnapshots(Array.Empty<ComponentSnapshot>());
+
+            Assert.AreEqual(100, b.Health);
+            yield return null;
+        }
+
+        // ---- Missing identifier ----------------------------------------------------
+
+        [UnityTest]
+        public IEnumerator Snapshot_WithoutIdentifier_FailsWithAnError()
+        {
+            var go = new GameObject(SaveKitTestUtil.UniqueName("NoId"));
+            var handler = go.AddComponent<GameObjectSaveHandler>();
+
+            LogAssert.Expect(LogType.Error, new Regex("missing identifier"));
+
+            Assert.IsFalse(handler.TryGetSnapshot(out GameObjectSnapshot snapshot));
+            Assert.IsNull(snapshot.Id);
+
+            // Destroying it cannot leave a tombstone either, because there is no id to keep.
+            LogAssert.Expect(LogType.Error, new Regex("Cannot create tombstone"));
+            UnityEngine.Object.Destroy(go);
             yield return null;
         }
 

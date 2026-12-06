@@ -72,6 +72,17 @@ namespace QuietNoize.SaveKit
             foreach (var definition in m_componentDefinitions)
             {
                 var componentSerializer = definition.ToSerializer();
+
+                if (componentSerializer == null)
+                {
+                    Debug.LogWarning(
+                        $"[{nameof(GameObjectSaveHandler)}] " +
+                        $"Failed to create serializer for {definition.GetType().Name}.",
+                        this
+                    );
+                    continue;
+                }
+
                 m_componentsToSave.Add(componentSerializer);
             }
         }
@@ -201,12 +212,18 @@ namespace QuietNoize.SaveKit
                 return;
             }
 
-            Type identifierType = this.m_identifier.GetType();
+            Type identifierType = m_identifier.GetType();
             string id = m_identifier.Id;
 
-            this.m_identifier.UnregisterId();
+            m_identifier.UnregisterId();
 
-            TombstoneSaveHandler.Create(identifierType, id, m_order);
+            string sceneName = gameObject.scene.name;
+
+            TombstoneSaveHandler.Create(
+                identifierType,
+                id,
+                m_order,
+                sceneName);
         }
 
         #endregion

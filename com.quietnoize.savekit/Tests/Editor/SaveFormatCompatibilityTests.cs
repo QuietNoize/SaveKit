@@ -1,6 +1,7 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
+    using QuietNoize.SaveKit.Data;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.Serialization;
 
@@ -44,6 +45,17 @@ namespace QuietNoize.SaveKit.Tests
             }]
         }";
 
+        // A save that carries the game information used to validate it on load.
+        private const string SaveWithGameInfo = @"{
+            'm_gameVersion': '1.2.3',
+            'm_gameIdentifier': 'com.example.game',
+            'm_activeScenes': ['Level1'],
+            'm_sceneSnapshots': [{
+                'm_name': 'Level1',
+                'm_gameObjectSnapshots': []
+            }]
+        }";
+
         [Test]
         public void Save_FromVersion052_CanStillBeRead()
         {
@@ -70,6 +82,48 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual("Door", door.Id);
             Assert.IsTrue(door.IsDestroyed);
             Assert.IsFalse(door.IsEnabled);
+        }
+
+        [Test]
+        public void Save_WithGameInfo_ExposesVersionAndIdentifier()
+        {
+            GameSnapshot game = JsonSaveSerializer.FromJson<GameSnapshot>(Json(SaveWithGameInfo));
+
+            Assert.AreEqual("1.2.3", game.GameVersion);
+            Assert.AreEqual("com.example.game", game.GameIdentifier);
+            Assert.IsNull(game.Metadata);
+            Assert.AreEqual("Level1", game.SceneSnapshots[0].Name);
+        }
+
+        [Test]
+        public void Save_FromBeforeGameInfoWasStored_HasNoVersionOrIdentifier()
+        {
+            // SaveManager refuses to load such a save: with no identifier it cannot be
+            // proven to belong to this game (see SaveManagerOperationTests).
+            GameSnapshot game = JsonSaveSerializer.FromJson<GameSnapshot>(Json(Version052Save));
+
+            Assert.That(game.GameVersion, Is.Null.Or.Empty);
+            Assert.That(game.GameIdentifier, Is.Null.Or.Empty);
+            Assert.IsNull(game.Metadata);
+        }
+
+        [Test]
+        public void GameSnapshot_WritesGameInfoUnderStableFieldNames()
+        {
+            var game = new GameSnapshot(
+                "test_save",
+                new[] { "Level1" },
+                new SceneSnapshot[0],
+                new TestSaveMetadata { Title = "Slot" }
+            );
+
+            string json = JsonSaveSerializer.ToJson(game, false);
+
+            StringAssert.Contains("\"m_gameVersion\"", json);
+            StringAssert.Contains("\"m_gameIdentifier\"", json);
+            StringAssert.Contains("\"m_activeScenes\"", json);
+            StringAssert.Contains("\"m_sceneSnapshots\"", json);
+            StringAssert.Contains("\"m_metadata\"", json);
         }
 
         [Test]

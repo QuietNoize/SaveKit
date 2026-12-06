@@ -1,25 +1,27 @@
 namespace QuietNoize.SaveKit
 {
+    using QuietNoize.SaveKit.Data;
+    using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Data;
-    using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Internal.IO;
     using QuietNoize.SaveKit.Internal.Serialization;
-
     using System;
     using System.Collections;
     using System.Collections.Generic;
+    using System.IO;
     using System.Linq;
     using System.Threading.Tasks;
-
     using UnityEngine;
     using UnityEngine.SceneManagement;
 
     /// <summary>
-    /// Provides methods for saving and loading the game state to and from files.
+    /// Provides methods for saving, loading, and restoring game state, including asynchronous operations and snapshot management.
     /// </summary>
     public static class SaveManager
     {
+        #region Private State
+
         private class Runner : MonoBehaviour { }
 
         private static Runner s_runner;
@@ -27,6 +29,10 @@ namespace QuietNoize.SaveKit
         private static Task s_currentTask;
         private static string s_currentOperationName;
         private static bool s_isBusy;
+
+        #endregion
+
+        #region Events
 
         /// <summary>
         /// Invoked when a save operation starts.
@@ -71,16 +77,45 @@ namespace QuietNoize.SaveKit
         public static event Action OnLoadSucceeded;
 
         /// <summary>
+        /// Invoked when an asynchronous snapshot retrieval operation starts.
+        /// </summary>
+        public static event Action OnGetAllGameSnapshotsStarted;
+
+        /// <summary>
+        /// Invoked when an asynchronous snapshot retrieval operation completes.
+        /// </summary>
+        public static event Action OnGetAllGameSnapshotsCompleted;
+
+        /// <summary>
+        /// Invoked when an asynchronous snapshot retrieval operation fails.
+        /// </summary>
+        /// <param name="exception">The exception that caused the operation to fail.</param>
+        public static event Action<Exception> OnGetAllGameSnapshotsFailed;
+
+        /// <summary>
+        /// Invoked when an asynchronous snapshot retrieval operation completes successfully.
+        /// </summary>
+        public static event Action OnGetAllGameSnapshotsSucceeded;
+
+        /// <summary>
         /// Invoked when a save file's version differs from the current application version.
         /// </summary>
         public static event Action<string, string> OnVersionMismatch;
+
+        #endregion
+
+        #region Properties
 
         /// <summary>
         /// Indicates whether the manager is currently performing an operation.
         /// </summary>
         public static bool IsBusy => s_isBusy;
 
+        #endregion
+
         #region Public API
+
+        #region Save API
 
         /// <summary>
         /// Saves the current game state to a file.
@@ -89,7 +124,7 @@ namespace QuietNoize.SaveKit
         /// <returns>A task representing the asynchronous save operation.</returns>
         public static Task SaveGameToFileAsync(string pathToFile)
         {
-            return SaveGameToFileAsync(pathToFile, null, false);
+            return SaveGameToFileAsync(pathToFile, null, false, null);
         }
 
         /// <summary>
@@ -104,22 +139,65 @@ namespace QuietNoize.SaveKit
             string pathToFile,
             Action<float> progressHandler)
         {
-            return SaveGameToFileAsync(pathToFile, progressHandler, false);
+            return SaveGameToFileAsync(pathToFile, progressHandler, false, null);
         }
 
         /// <summary>
         /// Saves the current game state to a file.
         /// </summary>
         /// <param name="pathToFile">The path to the save file.</param>
-        /// <param name="compress">
-        /// Whether to compress the save file.
-        /// </param>
+        /// <param name="compress">Whether to compress the save file.</param>
         /// <returns>A task representing the asynchronous save operation.</returns>
         public static Task SaveGameToFileAsync(
             string pathToFile,
             bool compress)
         {
-            return SaveGameToFileAsync(pathToFile, null, compress);
+            return SaveGameToFileAsync(pathToFile, null, compress, null);
+        }
+
+        /// <summary>
+        /// Saves the current game state to a file.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <param name="metadata">Optional metadata to associate with the save.</param>
+        /// <returns>A task representing the asynchronous save operation.</returns>
+        public static Task SaveGameToFileAsync(
+            string pathToFile,
+            object metadata)
+        {
+            return SaveGameToFileAsync(pathToFile, null, false, metadata);
+        }
+
+        /// <summary>
+        /// Saves the current game state to a file.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <param name="progressHandler">
+        /// An optional callback invoked with the save progress, ranging from 0 to 1.
+        /// </param>
+        /// <param name="metadata">Optional metadata to associate with the save.</param>
+        /// <returns>A task representing the asynchronous save operation.</returns>
+        public static Task SaveGameToFileAsync(
+            string pathToFile,
+            Action<float> progressHandler,
+            object metadata)
+        {
+            return SaveGameToFileAsync(pathToFile, progressHandler, false, metadata);
+        }
+
+        /// <summary>
+        /// Saves the current game state to a file.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <param name="compress">Whether to compress the save file.</param>
+        /// <param name="metadata">Optional metadata to associate with the save.</param>
+        /// <returns>A task representing the asynchronous save operation.</returns>
+        public static Task SaveGameToFileAsync(
+            string pathToFile,
+            bool compress,
+            object metadata)
+        {
+            return SaveGameToFileAsync(pathToFile, null, compress, metadata);
         }
 
         /// <summary>
@@ -130,19 +208,21 @@ namespace QuietNoize.SaveKit
         /// An optional callback invoked with the save progress, ranging from 0 to 1.
         /// </param>
         /// <param name="compress">Whether to compress the save file.</param>
+        /// <param name="metadata">Optional metadata to associate with the save.</param>
         /// <returns>A task representing the asynchronous save operation.</returns>
-        public static Task SaveGameToFileAsync(
+        public static async Task SaveGameToFileAsync(
             string pathToFile,
             Action<float> progressHandler,
-            bool compress)
+            bool compress,
+            object metadata)
         {
-            var reporter = new ProgressReporter(progressHandler);
-
             try
             {
-                return StartOperation(
+                var reporter = new ProgressReporter(progressHandler);
+
+                await StartOperation(
                     nameof(SaveGameToFileAsync),
-                    SaveGameToFileAsyncRoutine(pathToFile, reporter, compress)
+                    SaveGameToFileAsyncRoutine(pathToFile, reporter, compress, metadata)
                 );
             }
             catch (Exception ex)
@@ -150,7 +230,15 @@ namespace QuietNoize.SaveKit
                 InvokeEvent(OnSaveFailed, nameof(OnSaveFailed), ex);
                 throw;
             }
+            finally
+            {
+                InvokeEvent(OnSaveCompleted, nameof(OnSaveCompleted));
+            }
         }
+
+        #endregion
+
+        #region Load API
 
         /// <summary>
         /// Loads the game state from a file, restoring the active scenes and their saved states.
@@ -203,15 +291,18 @@ namespace QuietNoize.SaveKit
         /// Whether to continue loading even if the save version differs from the current application version.
         /// </param>
         /// <returns>A task representing the asynchronous load operation.</returns>
+        /// <exception cref="Exception">
+        /// Thrown when an error occurs during the loading operation.
+        /// </exception>
         public static async Task LoadGameFromFileAsync(
             string pathToFile,
             Action<float> progressHandler,
             bool ignoreVersionMismatch)
         {
-            var reporter = new ProgressReporter(progressHandler);
-
             try
             {
+                var reporter = new ProgressReporter(progressHandler);
+
                 await StartOperation(
                     nameof(LoadGameFromFileAsync),
                     LoadGameFromFileAsyncRoutine(pathToFile, reporter, ignoreVersionMismatch)
@@ -222,11 +313,218 @@ namespace QuietNoize.SaveKit
                 InvokeEvent(OnLoadFailed, nameof(OnLoadFailed), ex);
                 throw;
             }
+            finally
+            {
+                InvokeEvent(OnLoadCompleted, nameof(OnLoadCompleted));
+            }
+        }
+
+        /// <summary>
+        /// Loads the game state from a snapshot, restoring the saved scenes and their states.
+        /// </summary>
+        /// <param name="snapshot">The snapshot containing the saved game state.</param>
+        /// <returns>A task representing the asynchronous load operation.</returns>
+        public static Task LoadGameFromSnapshotAsync(GameSnapshot snapshot)
+        {
+            return LoadGameFromSnapshotAsync(snapshot, null, false);
+        }
+
+        /// <summary>
+        /// Loads the game state from a snapshot, restoring the saved scenes and their states.
+        /// </summary>
+        /// <param name="snapshot">The snapshot containing the saved game state.</param>
+        /// <param name="progressHandler">
+        /// A callback invoked with the load progress, ranging from 0 to 1.
+        /// </param>
+        /// <returns>A task representing the asynchronous load operation.</returns>
+        public static Task LoadGameFromSnapshotAsync(
+            GameSnapshot snapshot,
+            Action<float> progressHandler)
+        {
+            return LoadGameFromSnapshotAsync(snapshot, progressHandler, false);
+        }
+
+        /// <summary>
+        /// Loads the game state from a snapshot, restoring the saved scenes and their states.
+        /// </summary>
+        /// <param name="snapshot">The snapshot containing the saved game state.</param>
+        /// <param name="ignoreVersionMismatch">
+        /// Whether to continue loading even if the snapshot version differs from the current application version.
+        /// </param>
+        /// <returns>A task representing the asynchronous load operation.</returns>
+        public static Task LoadGameFromSnapshotAsync(
+            GameSnapshot snapshot,
+            bool ignoreVersionMismatch)
+        {
+            return LoadGameFromSnapshotAsync(snapshot, null, ignoreVersionMismatch);
+        }
+
+        /// <summary>
+        /// Loads the game state from a snapshot, restoring the saved scenes and their states.
+        /// </summary>
+        /// <param name="snapshot">The snapshot containing the saved game state.</param>
+        /// <param name="progressHandler">
+        /// An optional callback invoked with the load progress, ranging from 0 to 1.
+        /// </param>
+        /// <param name="ignoreVersionMismatch">
+        /// Whether to continue loading even if the snapshot version differs from the current application version.
+        /// </param>
+        /// <returns>A task representing the asynchronous load operation.</returns>
+        /// <exception cref="Exception">
+        /// Thrown when an error occurs during the loading operation.
+        /// </exception>
+        public static async Task LoadGameFromSnapshotAsync(
+            GameSnapshot snapshot,
+            Action<float> progressHandler,
+            bool ignoreVersionMismatch)
+        {
+            try
+            {
+                var reporter = new ProgressReporter(progressHandler);
+
+                await StartOperation(
+                    nameof(LoadGameFromSnapshotAsync),
+                    LoadGameFromSnapshotAsyncRoutine(snapshot, reporter, ignoreVersionMismatch)
+                );
+            }
+            catch (Exception ex)
+            {
+                InvokeEvent(OnLoadFailed, nameof(OnLoadFailed), ex);
+                throw;
+            }
+            finally
+            {
+                InvokeEvent(OnLoadCompleted, nameof(OnLoadCompleted));
+            }
         }
 
         #endregion
 
-        #region Internal Implementation
+        #region Snapshot API
+
+        /// <summary>
+        /// Retrieves all valid game snapshots from the specified directory.
+        /// </summary>
+        /// <param name="directoryPath">The path to the directory containing snapshot files.</param>
+        /// <returns>An array of successfully deserialized game snapshots.</returns>
+        /// <exception cref="Exception">
+        /// Thrown when an error occurs while reading snapshot files.
+        /// </exception>
+        public static GameSnapshot[] GetAllGameSnapshots(string directoryPath)
+        {
+            Log($"Starting operation '{nameof(GetAllGameSnapshots)}'.");
+
+            s_isBusy = true;
+
+            try
+            {
+                var fileDict = SaveFileIO.ReadAllWithPaths(directoryPath);
+                if (fileDict == null || fileDict.Count == 0)
+                    return Array.Empty<GameSnapshot>();
+
+                var results = new List<GameSnapshot>(fileDict.Count);
+
+                foreach (var pair in fileDict)
+                {
+                    if (!JsonSaveSerializer.TryFromJson<GameSnapshot>(pair.Value, out var snapshot))
+                    {
+                        LogWarning($"Failed to deserialize snapshot at '{pair.Key}'");
+                        continue;
+                    }
+
+                    results.Add(snapshot);
+                }
+
+                Log(
+                    $"Operation '{nameof(GetAllGameSnapshots)}' " +
+                    "completed successfully."
+                );
+                return results.ToArray();
+            }
+            catch (Exception ex)
+            {
+                LogError($"Operation '{nameof(GetAllGameSnapshots)}' failed.");
+                LogException(ex);
+                throw;
+            }
+            finally
+            {
+                s_isBusy = false;
+            }
+        }
+
+        /// <summary>
+        /// Asynchronously retrieves all valid game snapshots from the specified directory.
+        /// </summary>
+        /// <param name="directoryPath">The path to the directory containing snapshot files.</param>
+        /// <param name="progressHandler">
+        /// An optional callback invoked with the retrieval progress, ranging from 0 to 1.
+        /// </param>
+        /// <returns>
+        /// A task representing the asynchronous retrieval operation, containing an array
+        /// of successfully deserialized game snapshots.
+        /// </returns>
+        /// <exception cref="Exception">
+        /// Thrown when an error occurs during the retrieval operation.
+        /// </exception>
+        public static async Task<GameSnapshot[]> GetAllGameSnapshotsAsync(
+            string directoryPath,
+            Action<float> progressHandler = null)
+        {
+            var results = new List<GameSnapshot>();
+
+            try
+            {
+                var reporter = new ProgressReporter(progressHandler);
+
+                GameSnapshot[] snapshots = await StartOperation<GameSnapshot[]>(
+                    nameof(GetAllGameSnapshotsAsync),
+                    GetAllGameSnapshotsAsyncRoutine(
+                        directoryPath,
+                        reporter,
+                        results,
+                        () => InvokeEvent(
+                            OnGetAllGameSnapshotsStarted,
+                            nameof(OnGetAllGameSnapshotsStarted)
+                        )
+                    ),
+                    () => Task.FromResult(results.ToArray())
+                );
+
+                InvokeEvent(
+                    OnGetAllGameSnapshotsSucceeded,
+                    nameof(OnGetAllGameSnapshotsSucceeded)
+                );
+
+                return snapshots;
+            }
+            catch (Exception ex)
+            {
+                InvokeEvent(
+                    OnGetAllGameSnapshotsFailed,
+                    nameof(OnGetAllGameSnapshotsFailed),
+                    ex
+                );
+
+                LogException(ex);
+                throw;
+            }
+            finally
+            {
+                InvokeEvent(
+                    OnGetAllGameSnapshotsCompleted,
+                    nameof(OnGetAllGameSnapshotsCompleted)
+                );
+            }
+        }
+
+        #endregion
+
+        #endregion
+
+        #region Internal API
+
+        #region Scene Save API
 
         internal static async Task SaveActiveSceneStatesAsync(
             Action<float> progressHandler = null,
@@ -261,6 +559,10 @@ namespace QuietNoize.SaveKit
 
             reporter.Complete();
         }
+
+        #endregion
+
+        #region Scene Load API
 
         internal static async Task LoadActiveSceneStatesAsync(
             Action<float> progressHandler = null,
@@ -298,113 +600,196 @@ namespace QuietNoize.SaveKit
 
         #endregion
 
-        #region Game Operations
+        #endregion
+
+        #region Save Operations
+
+        #region Game Save
 
         private static IEnumerator SaveGameToFileAsyncRoutine(
             string pathToFile,
             ProgressReporter reporter,
-            bool compress)
+            bool compress,
+            object metadata)
         {
-            try
-            {
-                InvokeEvent(OnSaveStarted, nameof(OnSaveStarted));
+            InvokeEvent(OnSaveStarted, nameof(OnSaveStarted));
 
-                string[] activeSceneNames = SceneLoader.GetLoadedSceneNames(true);
+            string[] activeSceneNames = SceneLoader.GetLoadedSceneNames(true);
+            string saveTitle = Path.GetFileNameWithoutExtension(pathToFile);
 
-                yield return SaveSceneStatesAsyncRoutine(
-                    activeSceneNames,
-                    progress => reporter.Report(progress * 0.9f)
-                );
+            yield return SaveSceneStatesAsyncRoutine(
+                activeSceneNames,
+                progress => reporter.Report(progress * 0.9f)
+            );
 
-                var snapshot = new GameSnapshot(
-                    activeSceneNames,
-                    s_sceneSnapshots.ToArray()
-                );
+            var snapshot = new GameSnapshot(
+                saveTitle,
+                activeSceneNames,
+                s_sceneSnapshots.ToArray(),
+                metadata
+            );
 
-                reporter.Report(0.95f);
+            reporter.Report(0.95f);
 
-                string json = JsonSaveSerializer.ToJson(snapshot);
+            string json = JsonSaveSerializer.ToJson(snapshot);
 
-                Task writeTask = SaveFileIO.WriteAsync(json, pathToFile, compress);
-                yield return writeTask;
+            Task writeTask = SaveFileIO.WriteAsync(json, pathToFile, compress);
+            yield return writeTask;
 
-                InvokeEvent(OnSaveSucceeded, nameof(OnSaveSucceeded));
-                reporter.Complete();
-            }
-            finally
-            {
-                InvokeEvent(OnSaveCompleted, nameof(OnSaveCompleted));
-            }
+            InvokeEvent(OnSaveSucceeded, nameof(OnSaveSucceeded));
+            reporter.Complete();
         }
+
+        #endregion
+
+        #endregion
+
+        #region Load Operations
+
+        #region Game Load
 
         private static IEnumerator LoadGameFromFileAsyncRoutine(
             string pathToFile,
             ProgressReporter reporter,
             bool ignoreVersionMismatch)
         {
-            try
+            InvokeEvent(OnLoadStarted, nameof(OnLoadStarted));
+
+            Task<string> readTask = SaveFileIO.ReadAsync(pathToFile);
+            yield return readTask;
+
+            reporter.Report(0.05f);
+
+            GameSnapshot snapshot = JsonSaveSerializer.FromJson<GameSnapshot>(
+                readTask.Result
+            );
+
+            yield return RestoreGameFromSnapshotAsyncRoutine(
+                snapshot,
+                reporter,
+                ignoreVersionMismatch
+            );
+        }
+
+        private static IEnumerator LoadGameFromSnapshotAsyncRoutine(
+            GameSnapshot snapshot,
+            ProgressReporter reporter,
+            bool ignoreVersionMismatch)
+        {
+            yield return RestoreGameFromSnapshotAsyncRoutine(
+                snapshot,
+                reporter,
+                ignoreVersionMismatch
+            );
+        }
+
+        private static IEnumerator RestoreGameFromSnapshotAsyncRoutine(
+            GameSnapshot snapshot,
+            ProgressReporter reporter,
+            bool ignoreVersionMismatch)
+        {
+            if (snapshot.GameIdentifier != Application.identifier)
             {
-                InvokeEvent(OnLoadStarted, nameof(OnLoadStarted));
-
-                Task<string> readTask = SaveFileIO.ReadAsync(pathToFile);
-                yield return readTask;
-
-                string json = readTask.Result;
-
-                reporter.Report(0.05f);
-
-                var gameSnapshot = JsonSaveSerializer.FromJson<GameSnapshot>(json);
-
-                if (gameSnapshot.GameIdentifier != Application.identifier)
-                {
-                    throw new InvalidOperationException(
-                        "The save file belongs to a different game."
-                    );
-                }
-
-                if (!ignoreVersionMismatch && gameSnapshot.GameVersion != Application.version)
-                {
-                    OnVersionMismatch?.Invoke(gameSnapshot.GameVersion, Application.version);
-
-                    throw new InvalidOperationException(
-                        $"Save version mismatch: expected '{Application.version}', got '{gameSnapshot.GameVersion}'."
-                    );
-                }
-
-                s_sceneSnapshots = gameSnapshot.SceneSnapshots.ToList();
-
-                reporter.Report(0.1f);
-
-                string[] activeScenes = gameSnapshot.ActiveScenes;
-
-                yield return SceneLoader.LoadScenesWithoutStateAsync(
-                    activeScenes,
-                    progress => reporter.Report(
-                        0.1f + progress * 0.15f
-                    )
+                throw new InvalidOperationException(
+                    "The save file belongs to a different game."
                 );
-
-                reporter.Report(0.25f);
-
-                yield return LoadSceneStatesAsyncRoutine(
-                    activeScenes,
-                    progress => reporter.Report(
-                        0.25f + progress * 0.74f
-                    )
-                );
-
-                InvokeEvent(OnLoadSucceeded, nameof(OnLoadSucceeded));
-                reporter.Complete();
             }
-            finally
+
+            if (!ignoreVersionMismatch && snapshot.GameVersion != Application.version)
             {
-                InvokeEvent(OnLoadCompleted, nameof(OnLoadCompleted));
+                OnVersionMismatch?.Invoke(snapshot.GameVersion, Application.version);
+
+                throw new InvalidOperationException(
+                    $"Save version mismatch: expected '{Application.version}', got '{snapshot.GameVersion}'."
+                );
+            }
+
+            s_sceneSnapshots = snapshot.SceneSnapshots.ToList();
+
+            reporter.Report(0.1f);
+
+            string[] activeScenes = snapshot.ActiveScenes;
+
+            yield return SceneLoader.LoadScenesWithoutStateAsync(
+                activeScenes,
+                progress => reporter.Report(
+                    0.1f + progress * 0.15f
+                )
+            );
+
+            reporter.Report(0.25f);
+
+            yield return LoadSceneStatesAsyncRoutine(
+                activeScenes,
+                progress => reporter.Report(
+                    0.25f + progress * 0.74f
+                )
+            );
+
+            InvokeEvent(OnLoadSucceeded, nameof(OnLoadSucceeded));
+            reporter.Complete();
+        }
+
+        #endregion
+
+        #endregion
+
+        #region Snapshot Operations
+
+        private static IEnumerator GetAllGameSnapshotsAsyncRoutine(
+            string directoryPath,
+            ProgressReporter reporter,
+            List<GameSnapshot> results,
+            Action onStarted)
+        {
+            onStarted?.Invoke();
+
+            var readAllTask = SaveFileIO.ReadAllWithPathsAsync(directoryPath);
+
+            while (!readAllTask.IsCompleted)
+            {
+                yield return null;
+            }
+
+            if (readAllTask.IsFaulted)
+            {
+                throw readAllTask.Exception?.InnerException ?? readAllTask.Exception;
+            }
+
+            Dictionary<string, string> fileDict = readAllTask.Result;
+
+            if (fileDict == null || fileDict.Count == 0)
+                yield break;
+
+            int processed = 0;
+            int total = fileDict.Count;
+
+            foreach (var pair in fileDict)
+            {
+                try
+                {
+                    if (!JsonSaveSerializer.TryFromJson<GameSnapshot>(pair.Value, out var snapshot))
+                    {
+                        LogWarning($"Failed to deserialize snapshot at '{pair.Key}'");
+                        continue;
+                    }
+
+                    results.Add(snapshot);
+                }
+                catch (Exception ex)
+                {
+                    LogWarning($"Failed to deserialize snapshot at '{pair.Key}': {ex.Message}");
+                }
+
+                processed++;
+                reporter?.Report((float)processed / total);
             }
         }
 
         #endregion
 
-        #region Save Scene States
+        #region Scene Save Operations
+
 
         private static IEnumerator SaveSceneStateAsyncRoutine(
             string sceneName,
@@ -574,7 +959,7 @@ namespace QuietNoize.SaveKit
 
         #endregion
 
-        #region Load Scene States
+        #region Scene Load Operations
 
         private static IEnumerator LoadSceneStateAsyncRoutine(
     string sceneName,
@@ -638,12 +1023,12 @@ namespace QuietNoize.SaveKit
                 .OrderBy(s => s.Order)
                 .ToArray();
 
-            var identifiersToDestroyed = new List<IdentifierBase>();
-            var handlersToDestroyed = new List<GameObjectSaveHandler>();
-            var tombstonesToDestroyed = new List<TombstoneSaveHandler>();
+            var identifiersToDestroy = new List<IdentifierBase>();
+            var handlersToDestroy = new List<GameObjectSaveHandler>();
+            var tombstonesToDestroy = new List<TombstoneSaveHandler>();
 
             var objectSnapshotsToCreateObjects = new List<GameObjectSnapshot>();
-            var objectSnaphsotsToCreateTombstones = new List<GameObjectSnapshot>();
+            var objectSnapshotsToCreateTombstones = new List<GameObjectSnapshot>();
             var objectsToRestore = new List<(GameObjectSaveHandler Handler, GameObjectSnapshot Snapshot)>();
 
             var processedHandlers = new HashSet<GameObjectSaveHandler>();
@@ -678,14 +1063,14 @@ namespace QuietNoize.SaveKit
                         );
 
                         targetIdentifier.UnregisterId();
-                        identifiersToDestroyed.Add(targetIdentifier);
+                        identifiersToDestroy.Add(targetIdentifier);
                         GameObject.Destroy(targetIdentifier.gameObject);
                     }
                 }
 
                 if (snapshot.IsDestroyed)
                 {
-                    objectSnaphsotsToCreateTombstones.Add(snapshot);
+                    objectSnapshotsToCreateTombstones.Add(snapshot);
 
                     if (targetHandler != null)
                     {
@@ -696,7 +1081,7 @@ namespace QuietNoize.SaveKit
 
                         targetHandler.GetComponent<IdentifierBase>()?.UnregisterId();
 
-                        handlersToDestroyed.Add(targetHandler);
+                        handlersToDestroy.Add(targetHandler);
                         GameObject.Destroy(targetHandler.gameObject);
                     }
                 }
@@ -721,7 +1106,7 @@ namespace QuietNoize.SaveKit
 
                         sameIdTombstone.GetComponent<IdentifierBase>()?.UnregisterId();
 
-                        tombstonesToDestroyed.Add(sameIdTombstone);
+                        tombstonesToDestroy.Add(sameIdTombstone);
                         GameObject.Destroy(sameIdTombstone.gameObject);
                     }
                 }
@@ -736,9 +1121,9 @@ namespace QuietNoize.SaveKit
             // Stage 3: Wait for scheduled destructions (30–32%).
 
             yield return new WaitUntil(() =>
-                tombstonesToDestroyed.All(tombstone => tombstone == null)
-                && identifiersToDestroyed.All(identifier => identifier == null)
-                && handlersToDestroyed.All(handler => handler == null)
+                tombstonesToDestroy.All(tombstone => tombstone == null)
+                && identifiersToDestroy.All(identifier => identifier == null)
+                && handlersToDestroy.All(handler => handler == null)
             );
 
             reportProgress(0.32f);
@@ -871,7 +1256,7 @@ namespace QuietNoize.SaveKit
 
                 handler.GetComponent<IdentifierBase>()?.UnregisterId();
 
-                handlersToDestroyed.Add(handler);
+                handlersToDestroy.Add(handler);
                 GameObject.Destroy(handler.gameObject);
             }
 
@@ -880,17 +1265,17 @@ namespace QuietNoize.SaveKit
             // Stage 7: Wait for obsolete GameObjects to be destroyed (72–75%).
 
             yield return new WaitUntil(() =>
-                handlersToDestroyed.All(handler => handler == null)
+                handlersToDestroy.All(handler => handler == null)
             );
 
             reportProgress(0.75f);
 
             // Stage 8: Create tombstones for destroyed GameObjects (75–95%).
 
-            int totalTombstones = objectSnaphsotsToCreateTombstones.Count;
+            int totalTombstones = objectSnapshotsToCreateTombstones.Count;
             int processedTombstones = 0;
 
-            foreach (var snapshot in objectSnaphsotsToCreateTombstones)
+            foreach (var snapshot in objectSnapshotsToCreateTombstones)
             {
                 TombstoneSaveHandler tombstone = null;
 
@@ -916,7 +1301,8 @@ namespace QuietNoize.SaveKit
                     TombstoneSaveHandler.Create(
                         typeof(StringIdentifier),
                         snapshot.Id,
-                        snapshot.Order
+                        snapshot.Order,
+                        sceneName
                     );
                 }
 
@@ -984,6 +1370,8 @@ namespace QuietNoize.SaveKit
 
         #region Operation Management
 
+        #region Operation Lifecycle
+
         private static Task StartOperation(
             string operationName,
             IEnumerator routine)
@@ -1000,8 +1388,6 @@ namespace QuietNoize.SaveKit
             IEnumerator routine,
             Func<Task<T>> getResult)
         {
-            s_isBusy = true;
-
             Log($"Starting operation '{operationName}'.");
 
             if (s_currentTask != null && !s_currentTask.IsCompleted)
@@ -1044,6 +1430,10 @@ namespace QuietNoize.SaveKit
 
             return completion.Task;
         }
+
+        #endregion
+
+        #region Coroutine Execution
 
         private static IEnumerator ExecuteOperation<T>(
             IEnumerator routine,
@@ -1174,7 +1564,11 @@ namespace QuietNoize.SaveKit
 
         #endregion
 
+        #endregion
+
         #region Helpers
+
+        #region Runner Helper
 
         private static Runner GetRunner()
         {
@@ -1199,6 +1593,10 @@ namespace QuietNoize.SaveKit
             return s_runner;
         }
 
+        #endregion
+
+        #region Scene Helpers
+
         private static bool BelongsToScene(
             GameObject gameObject,
             string sceneName,
@@ -1217,6 +1615,10 @@ namespace QuietNoize.SaveKit
 
             return objectScene == targetScene;
         }
+
+        #endregion
+
+        #region Event Helpers
 
         private static void InvokeEvent(Action callback, string eventName)
         {
@@ -1259,6 +1661,8 @@ namespace QuietNoize.SaveKit
                 }
             }
         }
+
+        #endregion
 
         #endregion
 

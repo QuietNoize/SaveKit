@@ -4,13 +4,14 @@ namespace QuietNoize.SaveKit.Internal.IO
     using System.IO;
     using System.Text;
     using System.Threading.Tasks;
+    using System.Collections.Generic;
 
     internal static class SaveFileIO
     {
         private const string TempExtension = ".tmp";
         private const string BackupExtension = ".bak";
 
-        public static void Write(string content, string path, bool compress)
+        internal static void Write(string content, string path, bool compress)
         {
             if (content == null)
                 throw new ArgumentNullException(nameof(content));
@@ -54,7 +55,7 @@ namespace QuietNoize.SaveKit.Internal.IO
             }
         }
 
-        public static async Task WriteAsync(string content, string path, bool compress)
+        internal static async Task WriteAsync(string content, string path, bool compress)
         {
             if (content == null)
                 throw new ArgumentNullException(nameof(content));
@@ -98,7 +99,7 @@ namespace QuietNoize.SaveKit.Internal.IO
             }
         }
 
-        public static string Read(string path)
+        internal static string Read(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
                 throw new ArgumentException("Target path cannot be null or empty.", nameof(path));
@@ -113,7 +114,7 @@ namespace QuietNoize.SaveKit.Internal.IO
             return SaveCompression.DecompressOrPlainText(data);
         }
 
-        public static async Task<string> ReadAsync(string path)
+        internal static async Task<string> ReadAsync(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
                 throw new ArgumentException("Target path cannot be null or empty.", nameof(path));
@@ -141,7 +142,138 @@ namespace QuietNoize.SaveKit.Internal.IO
             return SaveCompression.DecompressOrPlainText(data);
         }
 
-        private static void EnsureDirectoryExists(string filePath)
+        internal static string[] ReadAll(string directoryPath)
+        {
+            if (string.IsNullOrWhiteSpace(directoryPath))
+                throw new ArgumentException("Directory path cannot be null or empty.", nameof(directoryPath));
+
+            if (!Directory.Exists(directoryPath))
+            {
+                UnityEngine.Debug.LogWarning($"[{nameof(SaveFileIO)}] Directory not found at '{directoryPath}'.");
+                return Array.Empty<string>();
+            }
+
+            var results = new List<string>();
+
+            string[] filePaths = Directory.GetFiles(directoryPath);
+
+            foreach (string path in Directory.EnumerateFiles(directoryPath))
+            {
+                if (IsIgnoredExtension(path))
+                    continue;
+
+                string content = Read(path);
+
+                if (string.IsNullOrEmpty(content))
+                {
+                    UnityEngine.Debug.LogWarning($"[{nameof(SaveFileIO)}] File at '{path}' is empty or could not be read.");
+                    continue;
+                }
+
+                results.Add(content);
+            }
+
+            return results.ToArray();
+        }
+
+        public static async Task<string[]> ReadAllAsync(string directoryPath)
+        {
+            if (string.IsNullOrWhiteSpace(directoryPath))
+                throw new ArgumentException("Directory path cannot be null or empty.", nameof(directoryPath));
+
+            if (!Directory.Exists(directoryPath))
+            {
+                UnityEngine.Debug.LogWarning($"[{nameof(SaveFileIO)}] Directory not found at '{directoryPath}'.");
+                return Array.Empty<string>();
+            }
+
+            var results = new List<string>();
+
+            foreach (string path in Directory.EnumerateFiles(directoryPath))
+            {
+                if (IsIgnoredExtension(path))
+                    continue;
+
+                string content = await ReadAsync(path).ConfigureAwait(false);
+
+                if (string.IsNullOrEmpty(content))
+                {
+                    UnityEngine.Debug.LogWarning($"[{nameof(SaveFileIO)}] File at '{path}' is empty or could not be read.");
+                    continue;
+                }
+
+                results.Add(content);
+            }
+
+            return results.ToArray();
+        }
+
+        internal static Dictionary<string, string> ReadAllWithPaths(string directoryPath)
+        {
+            if (string.IsNullOrWhiteSpace(directoryPath))
+                throw new ArgumentException("Directory path cannot be null or empty.", nameof(directoryPath));
+
+            if (!Directory.Exists(directoryPath))
+            {
+                UnityEngine.Debug.LogWarning($"[{nameof(SaveFileIO)}] Directory not found at '{directoryPath}'.");
+                return null;
+            }
+
+            var results = new Dictionary<string, string>();
+
+            foreach (string path in Directory.EnumerateFiles(directoryPath))
+            {
+                if (IsIgnoredExtension(path))
+                    continue;
+
+                string content = Read(path);
+
+                if (string.IsNullOrEmpty(content))
+                {
+                    UnityEngine.Debug.LogWarning($"[{nameof(SaveFileIO)}] File at '{path}' is empty or could not be read.");
+                    continue;
+                }
+
+                results[path] = content;
+            }
+
+            return results;
+        }
+
+        internal static async Task<Dictionary<string, string>> ReadAllWithPathsAsync(string directoryPath)
+        {
+            if (string.IsNullOrWhiteSpace(directoryPath))
+                throw new ArgumentException("Directory path cannot be null or empty.", nameof(directoryPath));
+
+            if (!Directory.Exists(directoryPath))
+            {
+                UnityEngine.Debug.LogWarning($"[{nameof(SaveFileIO)}] Directory not found at '{directoryPath}'.");
+                return null;
+            }
+
+            var results = new Dictionary<string, string>();
+
+            foreach (string path in Directory.EnumerateFiles(directoryPath))
+            {
+                if (IsIgnoredExtension(path))
+                    continue;
+
+                string content = await ReadAsync(path).ConfigureAwait(false);
+
+                if (string.IsNullOrEmpty(content))
+                {
+                    UnityEngine.Debug.LogWarning($"[{nameof(SaveFileIO)}] File at '{path}' is empty or could not be read.");
+                    continue;
+                }
+
+                results[path] = content;
+            }
+
+            return results;
+        }
+
+
+        internal static void EnsureDirectoryExists(string filePath)
         {
             string directory = Path.GetDirectoryName(filePath);
             if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
@@ -180,5 +312,12 @@ namespace QuietNoize.SaveKit.Internal.IO
                 );
             }
         }
+
+        private static bool IsIgnoredExtension(string path)
+        {
+            return path.EndsWith(TempExtension, StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(BackupExtension, StringComparison.OrdinalIgnoreCase);
+        }
+
     }
 }

@@ -40,6 +40,7 @@ namespace QuietNoize.SaveKit.Tests
         [TestCase("Label")]
         [TestCase("Target")]
         [TestCase("Mood")]
+        [TestCase("Bonus")]
         [TestCase("Inventory")]
         [TestCase("Numbers")]
         [TestCase("Scores")]

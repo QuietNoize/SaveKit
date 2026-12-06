@@ -1,6 +1,7 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
+    using QuietNoize.SaveKit.Data;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.Serialization;
     using System;
@@ -99,8 +100,10 @@ namespace QuietNoize.SaveKit.Tests
             );
 
             return new GameSnapshot(
+                "test_save",
                 new[] { "Level1", "DontDestroyOnLoad" },
-                new[] { new SceneSnapshot("Level1", new[] { alive, destroyed }) }
+                new[] { new SceneSnapshot("Level1", new[] { alive, destroyed }) },
+                null
             );
         }
 
@@ -110,6 +113,9 @@ namespace QuietNoize.SaveKit.Tests
         {
             string json = JsonSaveSerializer.ToJson(BuildSampleGame(), prettyPrint);
             GameSnapshot restored = JsonSaveSerializer.FromJson<GameSnapshot>(json);
+
+            Assert.AreEqual(Application.version, restored.GameVersion);
+            Assert.AreEqual(Application.identifier, restored.GameIdentifier);
 
             CollectionAssert.AreEqual(
                 new[] { "Level1", "DontDestroyOnLoad" },
@@ -160,6 +166,83 @@ namespace QuietNoize.SaveKit.Tests
             Assert.IsTrue(door.IsDestroyed);
             Assert.IsFalse(door.IsEnabled);
             Assert.That(door.ComponentSnapshots, Is.Null.Or.Empty);
+        }
+
+        // ---- Game info and metadata ------------------------------------------------
+
+        private static GameSnapshot BuildEmptyGame(object metadata)
+        {
+            return new GameSnapshot(
+                "test_save",
+                new[] { "Level1" },
+                new[] { new SceneSnapshot("Level1", Array.Empty<GameObjectSnapshot>()) },
+                metadata
+            );
+        }
+
+        [Test]
+        public void GameSnapshot_RecordsCurrentGameVersionAndIdentifier()
+        {
+            GameSnapshot game = BuildEmptyGame(null);
+
+            Assert.AreEqual(Application.version, game.GameVersion);
+            Assert.AreEqual(Application.identifier, game.GameIdentifier);
+        }
+
+        [Test]
+        public void GameSnapshot_WithoutMetadata_ReportsNone()
+        {
+            GameSnapshot game = BuildEmptyGame(null);
+
+            Assert.IsNull(game.Metadata);
+            Assert.IsFalse(game.TryGetMetadata(out TestSaveMetadata metadata));
+            Assert.IsNull(metadata);
+        }
+
+        [Test]
+        public void GameSnapshot_Metadata_IsReturnedAsStored()
+        {
+            var stored = new TestSaveMetadata { Title = "Chapter 1", PlaytimeSeconds = 3600 };
+
+            GameSnapshot game = BuildEmptyGame(stored);
+
+            Assert.AreSame(stored, game.Metadata);
+            Assert.AreSame(stored, game.GetMetadata<TestSaveMetadata>());
+            Assert.IsTrue(game.TryGetMetadata(out TestSaveMetadata viaTry));
+            Assert.AreSame(stored, viaTry);
+        }
+
+        [Test]
+        public void GameSnapshot_Metadata_SurvivesJsonRoundTrip()
+        {
+            var stored = new TestSaveMetadata { Title = "Chapter 1", PlaytimeSeconds = 3600 };
+
+            string json = JsonSaveSerializer.ToJson(BuildEmptyGame(stored));
+            GameSnapshot restored = JsonSaveSerializer.FromJson<GameSnapshot>(json);
+
+            // The concrete metadata type must come back, not just a bag of fields.
+            Assert.IsInstanceOf<TestSaveMetadata>(restored.Metadata);
+
+            TestSaveMetadata metadata = restored.GetMetadata<TestSaveMetadata>();
+            Assert.AreEqual("Chapter 1", metadata.Title);
+            Assert.AreEqual(3600, metadata.PlaytimeSeconds);
+        }
+
+        [Test]
+        public void GameSnapshot_GetMetadata_OfAnotherType_Throws()
+        {
+            GameSnapshot game = BuildEmptyGame(new TestSaveMetadata());
+
+            Assert.Throws<InvalidCastException>(() => game.GetMetadata<string>());
+        }
+
+        [Test]
+        public void GameSnapshot_TryGetMetadata_OfAnotherType_ReturnsFalse()
+        {
+            GameSnapshot game = BuildEmptyGame(new TestSaveMetadata());
+
+            Assert.IsFalse(game.TryGetMetadata(out string metadata));
+            Assert.IsNull(metadata);
         }
 
         [Test]

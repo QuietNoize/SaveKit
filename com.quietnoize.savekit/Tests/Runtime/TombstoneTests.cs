@@ -1,6 +1,7 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
+    using QuietNoize.SaveKit.Data;
     using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Data;
@@ -8,6 +9,7 @@ namespace QuietNoize.SaveKit.Tests
     using System;
     using System.Collections;
     using UnityEngine;
+    using UnityEngine.SceneManagement;
     using UnityEngine.TestTools;
     using Object = UnityEngine.Object;
 
@@ -125,8 +127,10 @@ namespace QuietNoize.SaveKit.Tests
             Assert.IsTrue(FindTombstone(name).TryGetSnapshot(out GameObjectSnapshot snapshot));
 
             var game = new GameSnapshot(
+                "test_save",
                 new[] { "Level1" },
-                new[] { new SceneSnapshot("Level1", new[] { snapshot }) }
+                new[] { new SceneSnapshot("Level1", new[] { snapshot }) },
+                null
             );
 
             string json = JsonSaveSerializer.ToJson(game);
@@ -145,7 +149,7 @@ namespace QuietNoize.SaveKit.Tests
         {
             string id = SaveKitTestUtil.UniqueName("Gone");
 
-            TombstoneSaveHandler tombstone = TombstoneSaveHandler.Create(typeof(StringIdentifier), id, 3);
+            TombstoneSaveHandler tombstone = TombstoneSaveHandler.Create(typeof(StringIdentifier), id, 3, SceneManager.GetActiveScene().name);
             Track(tombstone.gameObject);
 
             Assert.AreSame(tombstone, FindTombstone(id));
@@ -159,7 +163,7 @@ namespace QuietNoize.SaveKit.Tests
         {
             string id = Guid.NewGuid().ToString("D");
 
-            TombstoneSaveHandler tombstone = TombstoneSaveHandler.Create(typeof(GuidIdentifier), id, 0);
+            TombstoneSaveHandler tombstone = TombstoneSaveHandler.Create(typeof(GuidIdentifier), id, 0, SceneManager.GetActiveScene().name);
             Track(tombstone.gameObject);
 
             Assert.AreSame(tombstone, FindTombstone(id));
@@ -169,10 +173,38 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [UnityTest]
+        public IEnumerator Create_ForARegularScene_StaysInThatScene()
+        {
+            string id = SaveKitTestUtil.UniqueName("Gone");
+            Scene scene = SceneManager.GetActiveScene();
+
+            TombstoneSaveHandler tombstone = TombstoneSaveHandler.Create(typeof(StringIdentifier), id, 0, scene.name);
+            Track(tombstone.gameObject);
+            yield return null;
+
+            Assert.AreEqual(scene, tombstone.gameObject.scene);
+        }
+
+        [UnityTest]
+        public IEnumerator Create_ForDontDestroyOnLoad_MovesTheTombstoneThere()
+        {
+            // The tombstone of an object that lived in DontDestroyOnLoad must live there too,
+            // or it would be thrown away together with the next scene.
+            string id = SaveKitTestUtil.UniqueName("Gone");
+
+            TombstoneSaveHandler tombstone = TombstoneSaveHandler.Create(typeof(StringIdentifier), id, 0, "DontDestroyOnLoad");
+            Track(tombstone.gameObject);
+            yield return null;
+
+            Assert.AreEqual("DontDestroyOnLoad", tombstone.gameObject.scene.name);
+            Assert.AreSame(tombstone, FindTombstone(id));
+        }
+
+        [UnityTest]
         public IEnumerator Create_ThenDestroy_UnregistersTheId()
         {
             string id = SaveKitTestUtil.UniqueName("Gone");
-            TombstoneSaveHandler tombstone = TombstoneSaveHandler.Create(typeof(StringIdentifier), id, 0);
+            TombstoneSaveHandler tombstone = TombstoneSaveHandler.Create(typeof(StringIdentifier), id, 0, SceneManager.GetActiveScene().name);
 
             Object.Destroy(tombstone.gameObject);
             yield return null;

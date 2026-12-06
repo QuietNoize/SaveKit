@@ -23,5 +23,23 @@ namespace QuietNoize.SaveKit.Internal.Serialization
 
             return JsonUtility.FromJson<T>(json);
         }
+
+        internal static bool TryFromJson<T>(string json, out T result)
+        {
+            result = default;
+
+            if (string.IsNullOrWhiteSpace(json))
+                return false;
+
+            try
+            {
+                result = JsonUtility.FromJson<T>(json);
+                return !ReferenceEquals(result, null);
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
     }
 }

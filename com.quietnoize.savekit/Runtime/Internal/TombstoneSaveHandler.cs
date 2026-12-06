@@ -33,11 +33,17 @@ namespace QuietNoize.SaveKit.Internal
             return true;
         }
 
-        internal static TombstoneSaveHandler Create(Type identifierType, string id, int order)
+        internal static TombstoneSaveHandler Create(
+            Type identifierType,
+            string id, int order,
+            string sceneName)
         {
             var tombstoneObject = new GameObject(
                 $"{id}_Tombstone"
             );
+
+            if (sceneName == "DontDestroyOnLoad")
+                DontDestroyOnLoad(tombstoneObject);
 
             var tombstone = tombstoneObject.AddComponent<TombstoneSaveHandler>();
 

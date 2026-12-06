@@ -161,9 +161,12 @@ namespace QuietNoize.SaveKit.Serialization
 
         internal sealed override ComponentSerializer ToSerializer()
         {
+            if (m_component == null)
+                return null;
+
             var memberSerializers = new List<MemberSerializer>();
 
-            foreach (var member in m_members)
+            foreach (var member in m_members ?? Array.Empty<MemberSerializerDefinition>())
             {
                 if (!member.IsSelected)
                     continue;
