@@ -432,6 +432,12 @@ namespace QuietNoize.SaveKit
                         continue;
                     }
 
+                    if (snapshot.GameIdentifier != GameIdentity.Identifier)
+                    {
+                        LogWarning($"The save file belongs to a different game: {snapshot.GameIdentifier}.");
+                        continue;
+                    }
+
                     results.Add(snapshot);
                 }
 
@@ -688,19 +694,19 @@ namespace QuietNoize.SaveKit
             ProgressReporter reporter,
             bool ignoreVersionMismatch)
         {
-            if (snapshot.GameIdentifier != Application.identifier)
+            if (snapshot.GameIdentifier != GameIdentity.Identifier)
             {
                 throw new InvalidOperationException(
-                    "The save file belongs to a different game."
+                    $"The save file belongs to a different game: {snapshot.GameIdentifier}."
                 );
             }
 
-            if (!ignoreVersionMismatch && snapshot.GameVersion != Application.version)
+            if (!ignoreVersionMismatch && snapshot.GameVersion != GameIdentity.Version)
             {
-                OnVersionMismatch?.Invoke(snapshot.GameVersion, Application.version);
+                OnVersionMismatch?.Invoke(snapshot.GameVersion, GameIdentity.Version);
 
                 throw new InvalidOperationException(
-                    $"Save version mismatch: expected '{Application.version}', got '{snapshot.GameVersion}'."
+                    $"Save version mismatch: expected '{GameIdentity.Version}', got '{snapshot.GameVersion}'."
                 );
             }
 

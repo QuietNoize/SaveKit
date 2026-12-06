@@ -2,6 +2,7 @@ namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
     using QuietNoize.SaveKit.Data;
+    using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Serialization;
     using System;
     using System.Collections;
@@ -183,7 +184,7 @@ namespace QuietNoize.SaveKit.Tests
             LogAssert.ignoreFailingMessages = true;
 
             string savedVersion = Application.version + "-saved";
-            GameSnapshot old = SnapshotFromSave(Application.identifier, savedVersion, "Level1");
+            GameSnapshot old = SnapshotFromSave(GameIdentity.Identifier, savedVersion, "Level1");
 
             using (var events = new SaveManagerEventLog())
             {
@@ -197,7 +198,7 @@ namespace QuietNoize.SaveKit.Tests
 
                 Assert.AreEqual(1, events.VersionMismatches, "OnVersionMismatch");
                 Assert.AreEqual(savedVersion, events.MismatchSavedVersion);
-                Assert.AreEqual(Application.version, events.MismatchCurrentVersion);
+                Assert.AreEqual(GameIdentity.Version, events.MismatchCurrentVersion);
                 Assert.AreEqual(1, events.LoadFailed, "OnLoadFailed");
                 Assert.AreEqual(1, events.LoadCompleted, "OnLoadCompleted");
                 Assert.IsFalse(SaveManager.IsBusy);
@@ -214,7 +215,7 @@ namespace QuietNoize.SaveKit.Tests
             // still proving the version check was skipped (the failure is an
             // ArgumentException from SceneLoader, not the InvalidOperationException of the check).
             GameSnapshot old = SnapshotFromSave(
-                Application.identifier, Application.version + "-saved");
+                GameIdentity.Identifier, Application.version + "-saved");
 
             using (var events = new SaveManagerEventLog())
             {

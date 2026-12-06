@@ -7,6 +7,7 @@ namespace QuietNoize.SaveKit.Identification
     using UnityEditor;
     using UnityEditor.SceneManagement;
     using UnityEngine.SceneManagement;
+    using UnityEngine.Identifiers;
 #endif
 
     /// <summary>
@@ -98,7 +99,7 @@ namespace QuietNoize.SaveKit.Identification
 
         protected abstract void Register();
         protected abstract void Unregister();
-        protected abstract bool HasCollision();
+        protected abstract bool HasCollision(out IdentifierBase sameIdIdentifier);
         protected abstract void SetId(string id);
         internal abstract void OverrideId(string id);
     }
@@ -110,7 +111,7 @@ namespace QuietNoize.SaveKit.Identification
     {
         [SerializeField] protected T m_id = default;
 
-        protected override void Register()
+        protected sealed override void Register()
         {
 #if UNITY_EDITOR
             if (EditorApplication.isPlaying &&
@@ -132,8 +133,38 @@ namespace QuietNoize.SaveKit.Identification
             }
 #endif
 
-            if (!IsIdAssigned || HasCollision())
+            if (!IsIdAssigned)
             {
+                if (!CanGenerateId)
+                    return;
+
+                m_id = GenerateNewId();
+
+                if (!IsIdAssigned)
+                {
+                    Debug.LogError(
+                        $"[{GetType().Name}] Failed to generate a valid identifier for {gameObject.name}!",
+                        gameObject
+                    );
+                    return;
+                }
+            }
+            else if (HasCollision(out var sameIdIdentifier))
+            {
+                if (sameIdIdentifier.gameObject.scene.name == "DontDestroyOnLoad")
+                {
+                    Destroy(gameObject);
+                    return;
+                }
+
+                Debug.LogWarning(
+                    $"[{GetType().Name}] Identifier collision detected! " +
+                    $"Current: {gameObject.name} " +
+                    $"Conflicting: {sameIdIdentifier.gameObject.name} ({sameIdIdentifier.GetType().Name}) " +
+                    $"ID: {Id}",
+                    gameObject
+                );
+
                 if (!CanGenerateId)
                     return;
 
@@ -152,7 +183,7 @@ namespace QuietNoize.SaveKit.Identification
             s_pool[Id] = this;
         }
 
-        protected override void Unregister()
+        protected sealed override void Unregister()
         {
             var keysToRemove = new List<string>();
 
@@ -166,8 +197,10 @@ namespace QuietNoize.SaveKit.Identification
                 s_pool.Remove(key);
         }
 
-        protected override bool HasCollision()
+        protected sealed override bool HasCollision(out IdentifierBase sameIdIdentifier)
         {
+            sameIdIdentifier = null;
+
             if (!s_pool.TryGetValue(Id, out var identifier))
                 return false;
 
@@ -180,25 +213,18 @@ namespace QuietNoize.SaveKit.Identification
             if (identifier == this)
                 return false;
 
-            Debug.LogWarning(
-                $"[{GetType().Name}] Identifier collision detected! " +
-                $"Current: {gameObject.name} " +
-                $"Conflicting: {identifier.gameObject.name} ({identifier.GetType().Name}) " +
-                $"ID: {Id}",
-                gameObject
-            );
-
+            sameIdIdentifier = identifier;
             return true;
         }
 
-        internal override void OverrideId(string id)
+        internal sealed override void OverrideId(string id)
         {
             Unregister();
             SetId(id);
             Register();
         }
 
-        protected override void SetId(string id)
+        protected sealed override void SetId(string id)
         {
             m_id = GetTypedId(id);
         }

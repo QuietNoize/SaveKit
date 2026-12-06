@@ -1,5 +1,6 @@
 namespace QuietNoize.SaveKit.Data
 {
+    using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Data;
     using System;
     using UnityEngine;
@@ -59,8 +60,8 @@ namespace QuietNoize.SaveKit.Data
             object metadata)
         {
             m_saveTitle = saveTitle;
-            m_gameIdentifier = Application.identifier;
-            m_gameVersion = Application.version;
+            m_gameIdentifier = GameIdentity.Identifier;
+            m_gameVersion = GameIdentity.Version;
             m_activeScenes = activeScenes;
             m_sceneSnapshots = sceneSnapshots;
             m_metadata = metadata;

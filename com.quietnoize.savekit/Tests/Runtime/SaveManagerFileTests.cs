@@ -2,6 +2,7 @@ namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
     using QuietNoize.SaveKit.Data;
+    using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.IO;
     using QuietNoize.SaveKit.Internal.Serialization;
@@ -99,8 +100,8 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual(1, saves.Length);
 
             GameSnapshot saved = saves[0];
-            Assert.AreEqual(Application.version, saved.GameVersion);
-            Assert.AreEqual(Application.identifier, saved.GameIdentifier);
+            Assert.AreEqual(GameIdentity.Version, saved.GameVersion);
+            Assert.AreEqual(GameIdentity.Identifier, saved.GameIdentifier);
             Assert.IsNotEmpty(saved.ActiveScenes, "The scene the test runs in must be recorded.");
 
             Assert.IsTrue(saved.TryGetMetadata(out TestSaveMetadata restored));

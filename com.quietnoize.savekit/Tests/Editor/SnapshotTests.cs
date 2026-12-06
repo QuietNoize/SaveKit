@@ -2,6 +2,7 @@ namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
     using QuietNoize.SaveKit.Data;
+    using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.Serialization;
     using System;
@@ -114,8 +115,8 @@ namespace QuietNoize.SaveKit.Tests
             string json = JsonSaveSerializer.ToJson(BuildSampleGame(), prettyPrint);
             GameSnapshot restored = JsonSaveSerializer.FromJson<GameSnapshot>(json);
 
-            Assert.AreEqual(Application.version, restored.GameVersion);
-            Assert.AreEqual(Application.identifier, restored.GameIdentifier);
+            Assert.AreEqual(GameIdentity.Version, restored.GameVersion);
+            Assert.AreEqual(GameIdentity.Identifier, restored.GameIdentifier);
 
             CollectionAssert.AreEqual(
                 new[] { "Level1", "DontDestroyOnLoad" },
@@ -185,8 +186,8 @@ namespace QuietNoize.SaveKit.Tests
         {
             GameSnapshot game = BuildEmptyGame(null);
 
-            Assert.AreEqual(Application.version, game.GameVersion);
-            Assert.AreEqual(Application.identifier, game.GameIdentifier);
+            Assert.AreEqual(GameIdentity.Version, game.GameVersion);
+            Assert.AreEqual(GameIdentity.Identifier, game.GameIdentifier);
         }
 
         [Test]
