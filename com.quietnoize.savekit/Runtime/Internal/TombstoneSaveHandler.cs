@@ -15,7 +15,7 @@ namespace QuietNoize.SaveKit.Internal
 
         void Awake()
         {
-            gameObject.hideFlags = HideFlags.NotEditable | HideFlags.HideInHierarchy;
+            //gameObject.hideFlags = HideFlags.NotEditable | HideFlags.HideInHierarchy;
         }
 
         internal override bool TryGetSnapshot(out GameObjectSnapshot snapshot)
