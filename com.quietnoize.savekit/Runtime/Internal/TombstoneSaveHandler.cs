@@ -1,9 +1,10 @@
 namespace QuietNoize.SaveKit.Internal
 {
-    using QuietNoize.SaveKit.Internal.Data;
     using UnityEngine;
+    using UnityEngine.SceneManagement;
     using System;
     using QuietNoize.SaveKit.Identification;
+    using QuietNoize.SaveKit.Internal.Data;
 
     [AddComponentMenu(""), DisallowMultipleComponent]
     internal sealed class TombstoneSaveHandler : SaveHandlerBase
@@ -43,7 +44,26 @@ namespace QuietNoize.SaveKit.Internal
             );
 
             if (sceneName == "DontDestroyOnLoad")
+            {
                 DontDestroyOnLoad(tombstoneObject);
+            }
+            else if (!string.IsNullOrEmpty(sceneName))
+            {
+                var targetScene = SceneManager.GetSceneByName(sceneName);
+
+                if (targetScene.IsValid() && targetScene.isLoaded && tombstoneObject.scene != targetScene)
+                {
+                    SceneManager.MoveGameObjectToScene(tombstoneObject, targetScene);
+                }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                else
+                {
+                    Debug.LogWarning(
+                        $"[{nameof(TombstoneSaveHandler)}] Failed to move '{tombstoneObject.name}' to scene '{sceneName}' (IsValid={targetScene.IsValid()}, isLoaded={targetScene.isLoaded})."
+                    );
+                }
+#endif
+            }
 
             var tombstone = tombstoneObject.AddComponent<TombstoneSaveHandler>();
 
