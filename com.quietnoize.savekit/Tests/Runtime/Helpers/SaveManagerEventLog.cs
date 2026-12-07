@@ -32,10 +32,10 @@ namespace QuietNoize.SaveKit.Tests
             SaveManager.OnLoadSucceeded += OnLoadSucceeded;
             SaveManager.OnLoadFailed += OnLoadFailed;
 
-            SaveManager.OnGetAllGameSnapshotsStarted += OnSnapshotsStarted;
-            SaveManager.OnGetAllGameSnapshotsCompleted += OnSnapshotsCompleted;
-            SaveManager.OnGetAllGameSnapshotsSucceeded += OnSnapshotsSucceeded;
-            SaveManager.OnGetAllGameSnapshotsFailed += OnSnapshotsFailed;
+            SaveManager.OnGetAllSavesFromDirectoryStarted += OnSnapshotsStarted;
+            SaveManager.OnGetAllSavesFromDirectoryCompleted += OnSnapshotsCompleted;
+            SaveManager.OnGetAllSavesFromDirectorySucceeded += OnSnapshotsSucceeded;
+            SaveManager.OnGetAllSavesFromDirectoryFailed += OnSnapshotsFailed;
 
             SaveManager.OnVersionMismatch += OnVersionMismatch;
         }
@@ -52,10 +52,10 @@ namespace QuietNoize.SaveKit.Tests
             SaveManager.OnLoadSucceeded -= OnLoadSucceeded;
             SaveManager.OnLoadFailed -= OnLoadFailed;
 
-            SaveManager.OnGetAllGameSnapshotsStarted -= OnSnapshotsStarted;
-            SaveManager.OnGetAllGameSnapshotsCompleted -= OnSnapshotsCompleted;
-            SaveManager.OnGetAllGameSnapshotsSucceeded -= OnSnapshotsSucceeded;
-            SaveManager.OnGetAllGameSnapshotsFailed -= OnSnapshotsFailed;
+            SaveManager.OnGetAllSavesFromDirectoryStarted -= OnSnapshotsStarted;
+            SaveManager.OnGetAllSavesFromDirectoryCompleted -= OnSnapshotsCompleted;
+            SaveManager.OnGetAllSavesFromDirectorySucceeded -= OnSnapshotsSucceeded;
+            SaveManager.OnGetAllSavesFromDirectoryFailed -= OnSnapshotsFailed;
 
             SaveManager.OnVersionMismatch -= OnVersionMismatch;
         }

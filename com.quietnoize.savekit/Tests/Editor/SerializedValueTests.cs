@@ -18,8 +18,8 @@ namespace QuietNoize.SaveKit.Tests
         // Pushes the value through JSON exactly like a real save file does.
         private static SerializedValue Persist(SerializedValue value)
         {
-            string json = JsonUtility.ToJson(new Holder { Value = value });
-            return JsonUtility.FromJson<Holder>(json).Value;
+            string json = JsonSaveSerializer.ToJson(new Holder { Value = value }, false);
+            return JsonSaveSerializer.FromJson<Holder>(json).Value;
         }
 
         [Test]
@@ -153,7 +153,7 @@ namespace QuietNoize.SaveKit.Tests
                 "{\"Value\":{\"m_type\":\"Missing.Namespace.GoneType, MissingAssembly\"," +
                 "\"m_json\":\"{}\"}}";
 
-            SerializedValue value = JsonUtility.FromJson<Holder>(json).Value;
+            SerializedValue value = JsonSaveSerializer.FromJson<Holder>(json).Value;
 
             Assert.Throws<TypeLoadException>(() => value.ToObject());
         }
@@ -170,7 +170,7 @@ namespace QuietNoize.SaveKit.Tests
                 "{\"Value\":{\"m_type\":\"System.Int32\"," +
                 "\"m_json\":\"{\\\"Value\\\":42}\"}}";
 
-            SerializedValue value = JsonUtility.FromJson<Holder>(json).Value;
+            SerializedValue value = JsonSaveSerializer.FromJson<Holder>(json).Value;
 
             Assert.AreEqual(42, value.ToObject());
         }
@@ -182,7 +182,7 @@ namespace QuietNoize.SaveKit.Tests
                 "{\"Value\":{\"m_type\":\"System.String\"," +
                 "\"m_json\":\"{\\\"Value\\\":\\\"abc\\\"}\"}}";
 
-            SerializedValue value = JsonUtility.FromJson<Holder>(json).Value;
+            SerializedValue value = JsonSaveSerializer.FromJson<Holder>(json).Value;
 
             Assert.AreEqual("abc", value.ToObject());
         }
@@ -194,7 +194,7 @@ namespace QuietNoize.SaveKit.Tests
                 "{\"Value\":{\"m_type\":\"UnityEngine.Vector3, UnityEngine.CoreModule\"," +
                 "\"m_json\":\"{\\\"Value\\\":{\\\"x\\\":1.0,\\\"y\\\":2.0,\\\"z\\\":3.0}}\"}}";
 
-            SerializedValue value = JsonUtility.FromJson<Holder>(json).Value;
+            SerializedValue value = JsonSaveSerializer.FromJson<Holder>(json).Value;
 
             Assert.That(
                 (Vector3)value.ToObject(),

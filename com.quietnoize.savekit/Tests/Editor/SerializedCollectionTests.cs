@@ -22,8 +22,8 @@ namespace QuietNoize.SaveKit.Tests
         {
             var collection = new SerializedCollection((IEnumerable)source);
 
-            string json = JsonUtility.ToJson(new Holder { Collection = collection });
-            SerializedCollection restored = JsonUtility.FromJson<Holder>(json).Collection;
+            string json = JsonSaveSerializer.ToJson(new Holder { Collection = collection }, false);
+            SerializedCollection restored = JsonSaveSerializer.FromJson<Holder>(json).Collection;
 
             return restored.ToCollection(source.GetType().AssemblyQualifiedName);
         }

@@ -7,6 +7,17 @@ namespace QuietNoize.SaveKit.Internal.Serialization
     [Serializable]
     internal sealed class SerializedValue
     {
+        [Serializable]
+        private class ValueWrapper<T>
+        {
+            public T Value;
+
+            public ValueWrapper(T value)
+            {
+                Value = value;
+            }
+        }
+
         [SerializeField] private string m_type;
         [SerializeField] private string m_json;
 
@@ -34,7 +45,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                 value
             );
 
-            string json = JsonUtility.ToJson(wrapper);
+            string json = JsonSaveSerializer.ToJson(wrapper);
 
             return new SerializedValue(
                 valueType.AssemblyQualifiedName,
@@ -47,7 +58,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             if (string.IsNullOrEmpty(m_type))
                 return null;
 
-            var valueType = System.Type.GetType(m_type);
+            var valueType = Type.GetType(m_type);
 
             if (valueType == null)
                 throw new TypeLoadException(
@@ -57,7 +68,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             var wrapperType = typeof(ValueWrapper<>)
                 .MakeGenericType(valueType);
 
-            object wrapper = JsonUtility.FromJson(
+            object wrapper = JsonSaveSerializer.FromJson(
                 m_json,
                 wrapperType
             );
@@ -66,18 +77,10 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                 nameof(ValueWrapper<object>.Value)
             );
 
-            return field.GetValue(wrapper);
-        }
-
-        [Serializable]
-        private class ValueWrapper<T>
-        {
-            public T Value;
-
-            public ValueWrapper(T value)
-            {
-                Value = value;
-            }
+            object result = field.GetValue(wrapper);
+            return valueType == typeof(string)
+                && result == null
+                ? string.Empty : result;
         }
     }
 }

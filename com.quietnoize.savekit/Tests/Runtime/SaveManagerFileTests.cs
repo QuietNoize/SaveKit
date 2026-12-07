@@ -1,7 +1,6 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
-    using QuietNoize.SaveKit.Data;
     using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.IO;
@@ -67,7 +66,7 @@ namespace QuietNoize.SaveKit.Tests
             );
         }
 
-        private static string[] FirstScenes(IEnumerable<GameSnapshot> snapshots)
+        private static string[] FirstScenes(IEnumerable<SaveInfo> snapshots)
         {
             return snapshots.Select(snapshot => snapshot.ActiveScenes[0]).ToArray();
         }
@@ -96,10 +95,10 @@ namespace QuietNoize.SaveKit.Tests
 
             Assert.IsTrue(File.Exists(path));
 
-            GameSnapshot[] saves = SaveManager.GetAllGameSnapshots(m_directory);
+            SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
             Assert.AreEqual(1, saves.Length);
 
-            GameSnapshot saved = saves[0];
+            SaveInfo saved = saves[0];
             Assert.AreEqual(GameIdentity.Version, saved.GameVersion);
             Assert.AreEqual(GameIdentity.Identifier, saved.GameIdentifier);
             Assert.IsNotEmpty(saved.ActiveScenes, "The scene the test runs in must be recorded.");
@@ -123,7 +122,7 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual(0x1F, rawBytes[0]);
             Assert.AreEqual(0x8B, rawBytes[1]);
 
-            Assert.AreEqual(1, SaveManager.GetAllGameSnapshots(m_directory).Length);
+            Assert.AreEqual(1, SaveManager.GetAllSavesFromDirectory(m_directory).Length);
         }
 
         [UnityTest]
@@ -151,19 +150,19 @@ namespace QuietNoize.SaveKit.Tests
         // ---- Listing saves (synchronous) -------------------------------------------
 
         [Test]
-        public void GetAllGameSnapshots_ReadsPlainAndCompressedSaves()
+        public void GetAllSavesFromDirectory_ReadsPlainAndCompressedSaves()
         {
             WriteSave("a.json", "SceneA");
             WriteSave("b.json", "SceneB", compress: true);
 
-            GameSnapshot[] saves = SaveManager.GetAllGameSnapshots(m_directory);
+            SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
 
             CollectionAssert.AreEquivalent(new[] { "SceneA", "SceneB" }, FirstScenes(saves));
             Assert.IsFalse(SaveManager.IsBusy);
         }
 
         [Test]
-        public void GetAllGameSnapshots_IgnoresTempAndBackupFiles()
+        public void GetAllSavesFromDirectory_IgnoresTempAndBackupFiles()
         {
             WriteSave("a.json", "SceneA");
 
@@ -171,30 +170,30 @@ namespace QuietNoize.SaveKit.Tests
             File.Copy(PathFor("a.json"), PathFor("a.json.bak"));
             File.Copy(PathFor("a.json"), PathFor("a.json.tmp"));
 
-            GameSnapshot[] saves = SaveManager.GetAllGameSnapshots(m_directory);
+            SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
 
             Assert.AreEqual(1, saves.Length);
         }
 
         [Test]
-        public void GetAllGameSnapshots_MissingDirectory_ReturnsEmptyAndWarns()
+        public void GetAllSavesFromDirectory_MissingDirectory_ReturnsEmptyAndWarns()
         {
             LogAssert.Expect(LogType.Warning, new Regex("Directory not found"));
 
-            GameSnapshot[] saves = SaveManager.GetAllGameSnapshots(PathFor("no_such_folder"));
+            SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(PathFor("no_such_folder"));
 
             Assert.IsEmpty(saves);
         }
 
         [Test]
-        public void GetAllGameSnapshots_SkipsCorruptFile_AndStillReturnsTheRest()
+        public void GetAllSavesFromDirectory_SkipsCorruptFile_AndStillReturnsTheRest()
         {
             WriteSave("good.json", "SceneA");
             File.WriteAllText(PathFor("broken.json"), "{ this is not json");
 
             LogAssert.Expect(LogType.Warning, new Regex("Failed to deserialize snapshot"));
 
-            GameSnapshot[] saves = SaveManager.GetAllGameSnapshots(m_directory);
+            SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
 
             CollectionAssert.AreEqual(new[] { "SceneA" }, FirstScenes(saves));
         }
@@ -202,7 +201,7 @@ namespace QuietNoize.SaveKit.Tests
         // ---- Listing saves (asynchronous) ------------------------------------------
 
         [UnityTest]
-        public IEnumerator GetAllGameSnapshotsAsync_ReturnsSaves_RaisesEvents_AndReportsProgress()
+        public IEnumerator GetAllSavesFromDirectoryAsync_ReturnsSaves_RaisesEvents_AndReportsProgress()
         {
             WriteSave("a.json", "SceneA");
             WriteSave("b.json", "SceneB", compress: true);
@@ -212,7 +211,7 @@ namespace QuietNoize.SaveKit.Tests
 
             using (var events = new SaveManagerEventLog())
             {
-                Task<GameSnapshot[]> task = SaveManager.GetAllGameSnapshotsAsync(
+                Task<SaveInfo[]> task = SaveManager.GetAllSavesFromDirectoryAsync(
                     m_directory,
                     progress.Add
                 );
@@ -221,10 +220,10 @@ namespace QuietNoize.SaveKit.Tests
                 Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
                 CollectionAssert.AreEquivalent(new[] { "SceneA", "SceneB" }, FirstScenes(task.Result));
 
-                Assert.AreEqual(1, events.SnapshotsStarted, "OnGetAllGameSnapshotsStarted");
-                Assert.AreEqual(1, events.SnapshotsSucceeded, "OnGetAllGameSnapshotsSucceeded");
-                Assert.AreEqual(1, events.SnapshotsCompleted, "OnGetAllGameSnapshotsCompleted");
-                Assert.AreEqual(0, events.SnapshotsFailed, "OnGetAllGameSnapshotsFailed");
+                Assert.AreEqual(1, events.SnapshotsStarted, "OnGetAllSavesFromDirectoryStarted");
+                Assert.AreEqual(1, events.SnapshotsSucceeded, "OnGetAllSavesFromDirectorySucceeded");
+                Assert.AreEqual(1, events.SnapshotsCompleted, "OnGetAllSavesFromDirectoryCompleted");
+                Assert.AreEqual(0, events.SnapshotsFailed, "OnGetAllSavesFromDirectoryFailed");
                 Assert.IsFalse(SaveManager.IsBusy);
             }
 
@@ -234,11 +233,11 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [UnityTest]
-        public IEnumerator GetAllGameSnapshotsAsync_MissingDirectory_ReturnsEmptyAndWarns()
+        public IEnumerator GetAllSavesFromDirectoryAsync_MissingDirectory_ReturnsEmptyAndWarns()
         {
             LogAssert.Expect(LogType.Warning, new Regex("Directory not found"));
 
-            Task<GameSnapshot[]> task = SaveManager.GetAllGameSnapshotsAsync(PathFor("no_such_folder"));
+            Task<SaveInfo[]> task = SaveManager.GetAllSavesFromDirectoryAsync(PathFor("no_such_folder"));
             yield return new WaitUntil(() => task.IsCompleted);
 
             Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());

@@ -53,7 +53,7 @@ namespace QuietNoize.SaveKit.Serialization
 
             var members = new List<MemberSerializerDefinition>();
 
-            Type currentType = component?.GetType();
+            Type currentType = component.GetType();
 
             while (currentType != null &&
                    currentType != typeof(Component) &&
@@ -72,12 +72,16 @@ namespace QuietNoize.SaveKit.Serialization
                         continue;
                     }
 
+                    bool isSerializeReference = field.IsDefined(typeof(SerializeReference), true);
                     bool isSerializable =
                         field.IsPublic ||
                         field.IsDefined(typeof(SerializeField), true) ||
-                        field.IsDefined(typeof(SerializeReference), true);
+                        isSerializeReference;
 
                     if (!isSerializable)
+                        continue;
+
+                    if (!isSerializeReference && !IsSerializableType(field.FieldType))
                         continue;
 
                     members.Add(new MemberSerializerDefinition(
@@ -90,6 +94,35 @@ namespace QuietNoize.SaveKit.Serialization
             }
 
             return members.ToArray();
+        }
+
+        private static bool IsSerializableType(Type type)
+        {
+            if (type == null)
+                return false;
+
+            if (typeof(Delegate).IsAssignableFrom(type) ||
+                typeof(UnityEngine.Object).IsAssignableFrom(type))
+            {
+                return false;
+            }
+
+            if (type.IsArray)
+                return type.GetArrayRank() == 1 && IsSerializableType(type.GetElementType());
+
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))
+                return IsSerializableType(type.GetGenericArguments()[0]);
+
+            Type nullable = Nullable.GetUnderlyingType(type);
+            if (nullable != null)
+                return IsSerializableType(nullable);
+
+            return type.IsPrimitive ||
+                   type.IsEnum ||
+                   type == typeof(string) ||
+                   type == typeof(decimal) ||
+                   type.IsSerializable ||
+                   (type.IsValueType && type.Namespace == "UnityEngine");
         }
 
         internal MemberSerializer ToSerializer()

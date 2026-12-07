@@ -1,7 +1,6 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
-    using QuietNoize.SaveKit.Data;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.Serialization;
 
@@ -113,7 +112,7 @@ namespace QuietNoize.SaveKit.Tests
             var game = new GameSnapshot(
                 "test_save",
                 new[] { "Level1" },
-                new SceneSnapshot[0],
+                new[] { new SceneSnapshot("Level1", new GameObjectSnapshot[0]) },
                 new TestSaveMetadata { Title = "Slot" }
             );
 

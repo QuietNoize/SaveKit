@@ -9,13 +9,11 @@ namespace QuietNoize.SaveKit.Internal.Data
     internal sealed class CollectionSnapshot : MemberSnapshotBase
     {
         [SerializeField] private string m_name;
-        [SerializeField] private string m_fieldType;
         [SerializeField] private string m_collectionType;
         [SerializeField] private bool m_isNull;
         [SerializeField] private SerializedCollection m_values;
 
         internal override string Name => m_name;
-        internal override string FieldType => m_fieldType;
         internal bool IsNull => m_isNull;
 
         internal override object Value
@@ -36,11 +34,9 @@ namespace QuietNoize.SaveKit.Internal.Data
 
         internal CollectionSnapshot(
             string name,
-            string fieldType,
             object value)
         {
             m_name = name;
-            m_fieldType = fieldType;
 
             if (value == null)
             {

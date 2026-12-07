@@ -63,14 +63,12 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             {
                 return new CollectionSnapshot(
                     m_name,
-                    m_memberType,
                     value
                 );
             }
 
             return new ValueSnapshot(
                 m_name,
-                m_memberType,
                 value
             );
         }

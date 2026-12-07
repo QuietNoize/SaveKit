@@ -1,7 +1,6 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
-    using QuietNoize.SaveKit.Data;
     using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.Serialization;
@@ -21,17 +20,16 @@ namespace QuietNoize.SaveKit.Tests
         [Test]
         public void ValueSnapshot_ReturnsWhatWasStored()
         {
-            var snapshot = new ValueSnapshot("Health", IntType, 75);
+            var snapshot = new ValueSnapshot("Health", 75);
 
             Assert.AreEqual("Health", snapshot.Name);
-            Assert.AreEqual(IntType, snapshot.FieldType);
             Assert.AreEqual(75, snapshot.Value);
         }
 
         [Test]
         public void ValueSnapshot_Null_ReturnsNull()
         {
-            var snapshot = new ValueSnapshot("Label", typeof(string).AssemblyQualifiedName, null);
+            var snapshot = new ValueSnapshot("Label", null);
 
             Assert.IsNull(snapshot.Value);
         }
@@ -41,7 +39,7 @@ namespace QuietNoize.SaveKit.Tests
         [Test]
         public void CollectionSnapshot_Null_IsMarkedNull()
         {
-            var snapshot = new CollectionSnapshot("Numbers", ListType, null);
+            var snapshot = new CollectionSnapshot("Numbers", null);
 
             Assert.IsTrue(snapshot.IsNull);
             Assert.IsNull(snapshot.Value);
@@ -50,7 +48,7 @@ namespace QuietNoize.SaveKit.Tests
         [Test]
         public void CollectionSnapshot_List_RestoresList()
         {
-            var snapshot = new CollectionSnapshot("Numbers", ListType, new List<int> { 4, 5, 6 });
+            var snapshot = new CollectionSnapshot("Numbers", new List<int> { 4, 5, 6 });
 
             Assert.IsFalse(snapshot.IsNull);
             CollectionAssert.AreEqual(new[] { 4, 5, 6 }, (List<int>)snapshot.Value);
@@ -61,14 +59,14 @@ namespace QuietNoize.SaveKit.Tests
         {
             // A string is IEnumerable<char>, but it must be treated as a single value.
             Assert.Throws<ArgumentException>(() =>
-                new CollectionSnapshot("Label", typeof(string).AssemblyQualifiedName, "abc"));
+                new CollectionSnapshot("Label", "abc"));
         }
 
         [Test]
         public void CollectionSnapshot_NonCollection_IsRejected()
         {
             Assert.Throws<ArgumentException>(() =>
-                new CollectionSnapshot("Health", IntType, 5));
+                new CollectionSnapshot("Health", 5));
         }
 
         // ---- Whole save round trip -------------------------------------------------
@@ -77,10 +75,10 @@ namespace QuietNoize.SaveKit.Tests
         {
             var members = new MemberSnapshotBase[]
             {
-                new ValueSnapshot("Health", IntType, 75),
-                new ValueSnapshot("Target", typeof(Vector3).AssemblyQualifiedName, new Vector3(1f, 2f, 3f)),
-                new CollectionSnapshot("Numbers", ListType, new List<int> { 4, 5, 6 }),
-                new CollectionSnapshot("Scores", typeof(int[]).AssemblyQualifiedName, null)
+                new ValueSnapshot("Health", 75),
+                new ValueSnapshot("Target", new Vector3(1f, 2f, 3f)),
+                new CollectionSnapshot("Numbers", new List<int> { 4, 5, 6 }),
+                new CollectionSnapshot("Scores", null)
             };
 
             var component = new ComponentSnapshot(
@@ -195,8 +193,10 @@ namespace QuietNoize.SaveKit.Tests
         {
             GameSnapshot game = BuildEmptyGame(null);
 
+            SaveInfo info = game.ToSaveInfo("test.json");
+
             Assert.IsNull(game.Metadata);
-            Assert.IsFalse(game.TryGetMetadata(out TestSaveMetadata metadata));
+            Assert.IsFalse(info.TryGetMetadata(out TestSaveMetadata metadata));
             Assert.IsNull(metadata);
         }
 
@@ -207,9 +207,11 @@ namespace QuietNoize.SaveKit.Tests
 
             GameSnapshot game = BuildEmptyGame(stored);
 
+            SaveInfo info = game.ToSaveInfo("test.json");
+
             Assert.AreSame(stored, game.Metadata);
-            Assert.AreSame(stored, game.GetMetadata<TestSaveMetadata>());
-            Assert.IsTrue(game.TryGetMetadata(out TestSaveMetadata viaTry));
+            Assert.AreSame(stored, info.GetMetadata<TestSaveMetadata>());
+            Assert.IsTrue(info.TryGetMetadata(out TestSaveMetadata viaTry));
             Assert.AreSame(stored, viaTry);
         }
 
@@ -224,7 +226,7 @@ namespace QuietNoize.SaveKit.Tests
             // The concrete metadata type must come back, not just a bag of fields.
             Assert.IsInstanceOf<TestSaveMetadata>(restored.Metadata);
 
-            TestSaveMetadata metadata = restored.GetMetadata<TestSaveMetadata>();
+            TestSaveMetadata metadata = restored.ToSaveInfo("test.json").GetMetadata<TestSaveMetadata>();
             Assert.AreEqual("Chapter 1", metadata.Title);
             Assert.AreEqual(3600, metadata.PlaytimeSeconds);
         }
@@ -234,7 +236,9 @@ namespace QuietNoize.SaveKit.Tests
         {
             GameSnapshot game = BuildEmptyGame(new TestSaveMetadata());
 
-            Assert.Throws<InvalidCastException>(() => game.GetMetadata<string>());
+            SaveInfo info = game.ToSaveInfo("test.json");
+
+            Assert.Throws<InvalidCastException>(() => info.GetMetadata<string>());
         }
 
         [Test]
@@ -242,7 +246,9 @@ namespace QuietNoize.SaveKit.Tests
         {
             GameSnapshot game = BuildEmptyGame(new TestSaveMetadata());
 
-            Assert.IsFalse(game.TryGetMetadata(out string metadata));
+            SaveInfo info = game.ToSaveInfo("test.json");
+
+            Assert.IsFalse(info.TryGetMetadata(out string metadata));
             Assert.IsNull(metadata);
         }
 

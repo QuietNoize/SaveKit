@@ -1,6 +1,5 @@
 namespace QuietNoize.SaveKit
 {
-    using QuietNoize.SaveKit.Data;
     using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Data;
@@ -79,23 +78,23 @@ namespace QuietNoize.SaveKit
         /// <summary>
         /// Invoked when an asynchronous snapshot retrieval operation starts.
         /// </summary>
-        public static event Action OnGetAllGameSnapshotsStarted;
+        public static event Action OnGetAllSavesFromDirectoryStarted;
 
         /// <summary>
         /// Invoked when an asynchronous snapshot retrieval operation completes.
         /// </summary>
-        public static event Action OnGetAllGameSnapshotsCompleted;
+        public static event Action OnGetAllSavesFromDirectoryCompleted;
 
         /// <summary>
         /// Invoked when an asynchronous snapshot retrieval operation fails.
         /// </summary>
         /// <param name="exception">The exception that caused the operation to fail.</param>
-        public static event Action<Exception> OnGetAllGameSnapshotsFailed;
+        public static event Action<Exception> OnGetAllSavesFromDirectoryFailed;
 
         /// <summary>
         /// Invoked when an asynchronous snapshot retrieval operation completes successfully.
         /// </summary>
-        public static event Action OnGetAllGameSnapshotsSucceeded;
+        public static event Action OnGetAllSavesFromDirectorySucceeded;
 
         /// <summary>
         /// Invoked when a save file's version differs from the current application version.
@@ -320,49 +319,49 @@ namespace QuietNoize.SaveKit
         }
 
         /// <summary>
-        /// Loads the game state from a snapshot, restoring the saved scenes and their states.
+        /// Loads the game state from a save info, restoring the saved scenes and their states.
         /// </summary>
-        /// <param name="snapshot">The snapshot containing the saved game state.</param>
+        /// <param name="saveInfo">The save info containing the path to the saved game state.</param>
         /// <returns>A task representing the asynchronous load operation.</returns>
-        public static Task LoadGameFromSnapshotAsync(GameSnapshot snapshot)
+        public static Task LoadGameAsync(SaveInfo saveInfo)
         {
-            return LoadGameFromSnapshotAsync(snapshot, null, false);
+            return LoadGameAsync(saveInfo, null, false);
         }
 
         /// <summary>
-        /// Loads the game state from a snapshot, restoring the saved scenes and their states.
+        /// Loads the game state from a save info, restoring the saved scenes and their states.
         /// </summary>
-        /// <param name="snapshot">The snapshot containing the saved game state.</param>
+        /// <param name="saveInfo">The save info containing the path to the saved game state.</param>
         /// <param name="progressHandler">
         /// A callback invoked with the load progress, ranging from 0 to 1.
         /// </param>
         /// <returns>A task representing the asynchronous load operation.</returns>
-        public static Task LoadGameFromSnapshotAsync(
-            GameSnapshot snapshot,
+        public static Task LoadGameAsync(
+            SaveInfo saveInfo,
             Action<float> progressHandler)
         {
-            return LoadGameFromSnapshotAsync(snapshot, progressHandler, false);
+            return LoadGameAsync(saveInfo, progressHandler, false);
         }
 
         /// <summary>
-        /// Loads the game state from a snapshot, restoring the saved scenes and their states.
+        /// Loads the game state from a save info, restoring the saved scenes and their states.
         /// </summary>
-        /// <param name="snapshot">The snapshot containing the saved game state.</param>
+        /// <param name="saveInfo">The save info containing the path to the saved game state.</param>
         /// <param name="ignoreVersionMismatch">
         /// Whether to continue loading even if the snapshot version differs from the current application version.
         /// </param>
         /// <returns>A task representing the asynchronous load operation.</returns>
-        public static Task LoadGameFromSnapshotAsync(
-            GameSnapshot snapshot,
+        public static Task LoadGameAsync(
+            SaveInfo saveInfo,
             bool ignoreVersionMismatch)
         {
-            return LoadGameFromSnapshotAsync(snapshot, null, ignoreVersionMismatch);
+            return LoadGameAsync(saveInfo, null, ignoreVersionMismatch);
         }
 
         /// <summary>
-        /// Loads the game state from a snapshot, restoring the saved scenes and their states.
+        /// Loads the game state from a save info, restoring the saved scenes and their states.
         /// </summary>
-        /// <param name="snapshot">The snapshot containing the saved game state.</param>
+        /// <param name="saveInfo">The save info containing the path to the saved game state.</param>
         /// <param name="progressHandler">
         /// An optional callback invoked with the load progress, ranging from 0 to 1.
         /// </param>
@@ -373,18 +372,21 @@ namespace QuietNoize.SaveKit
         /// <exception cref="Exception">
         /// Thrown when an error occurs during the loading operation.
         /// </exception>
-        public static async Task LoadGameFromSnapshotAsync(
-            GameSnapshot snapshot,
+        public static async Task LoadGameAsync(
+            SaveInfo saveInfo,
             Action<float> progressHandler,
             bool ignoreVersionMismatch)
         {
             try
             {
+                if (string.IsNullOrWhiteSpace(saveInfo.FilePath))
+                    throw new ArgumentException("SaveInfo file path cannot be null or empty.", nameof(saveInfo));
+
                 var reporter = new ProgressReporter(progressHandler);
 
                 await StartOperation(
-                    nameof(LoadGameFromSnapshotAsync),
-                    LoadGameFromSnapshotAsyncRoutine(snapshot, reporter, ignoreVersionMismatch)
+                    nameof(LoadGameAsync),
+                    LoadGameFromFileAsyncRoutine(saveInfo.FilePath, reporter, ignoreVersionMismatch)
                 );
             }
             catch (Exception ex)
@@ -410,9 +412,9 @@ namespace QuietNoize.SaveKit
         /// <exception cref="Exception">
         /// Thrown when an error occurs while reading snapshot files.
         /// </exception>
-        public static GameSnapshot[] GetAllGameSnapshots(string directoryPath)
+        public static SaveInfo[] GetAllSavesFromDirectory(string directoryPath)
         {
-            Log($"Starting operation '{nameof(GetAllGameSnapshots)}'.");
+            Log($"Starting operation '{nameof(GetAllSavesFromDirectory)}'.");
 
             s_isBusy = true;
 
@@ -420,9 +422,9 @@ namespace QuietNoize.SaveKit
             {
                 var fileDict = SaveFileIO.ReadAllWithPaths(directoryPath);
                 if (fileDict == null || fileDict.Count == 0)
-                    return Array.Empty<GameSnapshot>();
+                    return Array.Empty<SaveInfo>();
 
-                var results = new List<GameSnapshot>(fileDict.Count);
+                var results = new List<SaveInfo>(fileDict.Count);
 
                 foreach (var pair in fileDict)
                 {
@@ -438,18 +440,18 @@ namespace QuietNoize.SaveKit
                         continue;
                     }
 
-                    results.Add(snapshot);
+                    results.Add(snapshot.ToSaveInfo(pair.Key));
                 }
 
                 Log(
-                    $"Operation '{nameof(GetAllGameSnapshots)}' " +
+                    $"Operation '{nameof(GetAllSavesFromDirectory)}' " +
                     "completed successfully."
                 );
                 return results.ToArray();
             }
             catch (Exception ex)
             {
-                LogError($"Operation '{nameof(GetAllGameSnapshots)}' failed.");
+                LogError($"Operation '{nameof(GetAllSavesFromDirectory)}' failed.");
                 LogException(ex);
                 throw;
             }
@@ -473,33 +475,33 @@ namespace QuietNoize.SaveKit
         /// <exception cref="Exception">
         /// Thrown when an error occurs during the retrieval operation.
         /// </exception>
-        public static async Task<GameSnapshot[]> GetAllGameSnapshotsAsync(
+        public static async Task<SaveInfo[]> GetAllSavesFromDirectoryAsync(
             string directoryPath,
             Action<float> progressHandler = null)
         {
-            var results = new List<GameSnapshot>();
+            var results = new List<SaveInfo>();
 
             try
             {
                 var reporter = new ProgressReporter(progressHandler);
 
-                GameSnapshot[] snapshots = await StartOperation<GameSnapshot[]>(
-                    nameof(GetAllGameSnapshotsAsync),
-                    GetAllGameSnapshotsAsyncRoutine(
+                SaveInfo[] snapshots = await StartOperation<SaveInfo[]>(
+                    nameof(GetAllSavesFromDirectoryAsync),
+                    GetAllSavesFromDirectoryAsyncRoutine(
                         directoryPath,
                         reporter,
                         results,
                         () => InvokeEvent(
-                            OnGetAllGameSnapshotsStarted,
-                            nameof(OnGetAllGameSnapshotsStarted)
+                            OnGetAllSavesFromDirectoryStarted,
+                            nameof(OnGetAllSavesFromDirectoryStarted)
                         )
                     ),
                     () => Task.FromResult(results.ToArray())
                 );
 
                 InvokeEvent(
-                    OnGetAllGameSnapshotsSucceeded,
-                    nameof(OnGetAllGameSnapshotsSucceeded)
+                    OnGetAllSavesFromDirectorySucceeded,
+                    nameof(OnGetAllSavesFromDirectorySucceeded)
                 );
 
                 return snapshots;
@@ -507,8 +509,8 @@ namespace QuietNoize.SaveKit
             catch (Exception ex)
             {
                 InvokeEvent(
-                    OnGetAllGameSnapshotsFailed,
-                    nameof(OnGetAllGameSnapshotsFailed),
+                    OnGetAllSavesFromDirectoryFailed,
+                    nameof(OnGetAllSavesFromDirectoryFailed),
                     ex
                 );
 
@@ -518,8 +520,8 @@ namespace QuietNoize.SaveKit
             finally
             {
                 InvokeEvent(
-                    OnGetAllGameSnapshotsCompleted,
-                    nameof(OnGetAllGameSnapshotsCompleted)
+                    OnGetAllSavesFromDirectoryCompleted,
+                    nameof(OnGetAllSavesFromDirectoryCompleted)
                 );
             }
         }
@@ -677,18 +679,6 @@ namespace QuietNoize.SaveKit
             );
         }
 
-        private static IEnumerator LoadGameFromSnapshotAsyncRoutine(
-            GameSnapshot snapshot,
-            ProgressReporter reporter,
-            bool ignoreVersionMismatch)
-        {
-            yield return RestoreGameFromSnapshotAsyncRoutine(
-                snapshot,
-                reporter,
-                ignoreVersionMismatch
-            );
-        }
-
         private static IEnumerator RestoreGameFromSnapshotAsyncRoutine(
             GameSnapshot snapshot,
             ProgressReporter reporter,
@@ -742,10 +732,10 @@ namespace QuietNoize.SaveKit
 
         #region Snapshot Operations
 
-        private static IEnumerator GetAllGameSnapshotsAsyncRoutine(
+        private static IEnumerator GetAllSavesFromDirectoryAsyncRoutine(
             string directoryPath,
             ProgressReporter reporter,
-            List<GameSnapshot> results,
+            List<SaveInfo> results,
             Action onStarted)
         {
             onStarted?.Invoke();
@@ -780,7 +770,7 @@ namespace QuietNoize.SaveKit
                         continue;
                     }
 
-                    results.Add(snapshot);
+                    results.Add(snapshot.ToSaveInfo(pair.Key));
                 }
                 catch (Exception ex)
                 {

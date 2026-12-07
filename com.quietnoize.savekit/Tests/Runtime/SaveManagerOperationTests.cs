@@ -1,11 +1,12 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
-    using QuietNoize.SaveKit.Data;
     using QuietNoize.SaveKit.Internal;
+    using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.Serialization;
     using System;
     using System.Collections;
+    using System.Collections.Generic;
     using System.IO;
     using System.Linq;
     using System.Threading.Tasks;
@@ -14,11 +15,13 @@ namespace QuietNoize.SaveKit.Tests
 
     /// <summary>
     /// Operation bookkeeping and load validation of SaveManager. None of these tests
-    /// load a scene: they use a file that does not exist, or a snapshot that is
+    /// load a scene: they use a file that does not exist, or a save that is
     /// rejected before any scene work starts.
     /// </summary>
     internal sealed class SaveManagerOperationTests
     {
+        private readonly List<string> m_tempFiles = new();
+
         private static string MissingFile()
         {
             return Path.Combine(
@@ -27,11 +30,24 @@ namespace QuietNoize.SaveKit.Tests
             );
         }
 
+        private SaveInfo SaveInfoFromJson(string json)
+        {
+            string path = Path.Combine(
+                Path.GetTempPath(),
+                "SaveKitTests_" + Guid.NewGuid().ToString("N") + ".json"
+            );
+
+            File.WriteAllText(path, json);
+            m_tempFiles.Add(path);
+
+            return JsonSaveSerializer.FromJson<GameSnapshot>(json).ToSaveInfo(path);
+        }
+
         /// <summary>
-        /// Builds a snapshot the way it comes out of a save file, so the game identifier
+        /// Builds a save file and returns its SaveInfo, so the game identifier
         /// and version can be anything (the constructor always stamps the current ones).
         /// </summary>
-        private static GameSnapshot SnapshotFromSave(
+        private SaveInfo SaveInfoFromSave(
             string gameIdentifier,
             string gameVersion,
             params string[] activeScenes)
@@ -44,13 +60,21 @@ namespace QuietNoize.SaveKit.Tests
                 "\"m_activeScenes\":[" + scenes + "]," +
                 "\"m_sceneSnapshots\":[]}";
 
-            return JsonSaveSerializer.FromJson<GameSnapshot>(json);
+            return SaveInfoFromJson(json);
         }
 
         [TearDown]
         public void TearDown()
         {
             LogAssert.ignoreFailingMessages = false;
+
+            foreach (string path in m_tempFiles)
+            {
+                if (File.Exists(path))
+                    File.Delete(path);
+            }
+
+            m_tempFiles.Clear();
         }
 
         // ---- Loading from a file ---------------------------------------------------
@@ -116,19 +140,19 @@ namespace QuietNoize.SaveKit.Tests
             StringAssert.DoesNotContain("still running", second.Exception.GetBaseException().Message);
         }
 
-        // ---- Loading from a snapshot: which saves are accepted ---------------------
+        // ---- Loading from a SaveInfo: which saves are accepted ---------------------
 
         [UnityTest]
-        public IEnumerator LoadSnapshot_FromAnotherGame_IsRejected()
+        public IEnumerator LoadSave_FromAnotherGame_IsRejected()
         {
             LogAssert.ignoreFailingMessages = true;
 
-            GameSnapshot foreign = SnapshotFromSave(
+            SaveInfo foreign = SaveInfoFromSave(
                 "com.someone.else", Application.version, "Level1");
 
             using (var events = new SaveManagerEventLog())
             {
-                Task task = SaveManager.LoadGameFromSnapshotAsync(foreign);
+                Task task = SaveManager.LoadGameAsync(foreign);
                 yield return new WaitUntil(() => task.IsCompleted);
 
                 Assert.IsTrue(task.IsFaulted);
@@ -145,14 +169,14 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [UnityTest]
-        public IEnumerator LoadSnapshot_FromAnotherGame_IsRejected_EvenWhenVersionMismatchIsIgnored()
+        public IEnumerator LoadSave_FromAnotherGame_IsRejected_EvenWhenVersionMismatchIsIgnored()
         {
             LogAssert.ignoreFailingMessages = true;
 
-            GameSnapshot foreign = SnapshotFromSave(
+            SaveInfo foreign = SaveInfoFromSave(
                 "com.someone.else", Application.version, "Level1");
 
-            Task task = SaveManager.LoadGameFromSnapshotAsync(foreign, ignoreVersionMismatch: true);
+            Task task = SaveManager.LoadGameAsync(foreign, ignoreVersionMismatch: true);
             yield return new WaitUntil(() => task.IsCompleted);
 
             Assert.IsTrue(task.IsFaulted);
@@ -160,17 +184,17 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [UnityTest]
-        public IEnumerator LoadSnapshot_WithoutGameIdentifier_IsRejected()
+        public IEnumerator LoadSave_WithoutGameIdentifier_IsRejected()
         {
             // Saves written before the identifier was stored cannot be proven to belong
             // to this game, so they are rejected the same way as a foreign save.
             LogAssert.ignoreFailingMessages = true;
 
-            GameSnapshot legacy = JsonSaveSerializer.FromJson<GameSnapshot>(
+            SaveInfo legacy = SaveInfoFromJson(
                 "{\"m_activeScenes\":[\"Level1\"],\"m_sceneSnapshots\":[]}"
             );
 
-            Task task = SaveManager.LoadGameFromSnapshotAsync(legacy);
+            Task task = SaveManager.LoadGameAsync(legacy);
             yield return new WaitUntil(() => task.IsCompleted);
 
             Assert.IsTrue(task.IsFaulted);
@@ -179,16 +203,16 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [UnityTest]
-        public IEnumerator LoadSnapshot_WithOtherVersion_IsRejected_AndRaisesVersionMismatch()
+        public IEnumerator LoadSave_WithOtherVersion_IsRejected_AndRaisesVersionMismatch()
         {
             LogAssert.ignoreFailingMessages = true;
 
             string savedVersion = Application.version + "-saved";
-            GameSnapshot old = SnapshotFromSave(GameIdentity.Identifier, savedVersion, "Level1");
+            SaveInfo old = SaveInfoFromSave(GameIdentity.Identifier, savedVersion, "Level1");
 
             using (var events = new SaveManagerEventLog())
             {
-                Task task = SaveManager.LoadGameFromSnapshotAsync(old);
+                Task task = SaveManager.LoadGameAsync(old);
                 yield return new WaitUntil(() => task.IsCompleted);
 
                 Assert.IsTrue(task.IsFaulted);
@@ -206,7 +230,7 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [UnityTest]
-        public IEnumerator LoadSnapshot_WithOtherVersion_CanBeLoadedWhenMismatchIsIgnored()
+        public IEnumerator LoadSave_WithOtherVersion_CanBeLoadedWhenMismatchIsIgnored()
         {
             LogAssert.ignoreFailingMessages = true;
 
@@ -214,12 +238,12 @@ namespace QuietNoize.SaveKit.Tests
             // empty scene list. That keeps the test away from real scene loading while
             // still proving the version check was skipped (the failure is an
             // ArgumentException from SceneLoader, not the InvalidOperationException of the check).
-            GameSnapshot old = SnapshotFromSave(
+            SaveInfo old = SaveInfoFromSave(
                 GameIdentity.Identifier, Application.version + "-saved");
 
             using (var events = new SaveManagerEventLog())
             {
-                Task task = SaveManager.LoadGameFromSnapshotAsync(old, ignoreVersionMismatch: true);
+                Task task = SaveManager.LoadGameAsync(old, ignoreVersionMismatch: true);
                 yield return new WaitUntil(() => task.IsCompleted);
 
                 Assert.IsTrue(task.IsFaulted);

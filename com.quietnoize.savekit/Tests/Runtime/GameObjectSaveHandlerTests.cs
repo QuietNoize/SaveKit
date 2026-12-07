@@ -1,7 +1,6 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
-    using QuietNoize.SaveKit.Data;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.Serialization;
     using QuietNoize.SaveKit.Serialization;
@@ -347,8 +346,8 @@ namespace QuietNoize.SaveKit.Tests
 
             var members = new MemberSnapshotBase[]
             {
-                new ValueSnapshot("RenamedLongAgo", typeof(int).AssemblyQualifiedName, 5),
-                new ValueSnapshot("Health", typeof(int).AssemblyQualifiedName, 42)
+                new ValueSnapshot("RenamedLongAgo", 5),
+                new ValueSnapshot("Health", 42)
             };
 
             var snapshot = new ComponentSnapshot(

@@ -328,7 +328,7 @@ namespace QuietNoize.SaveKit.Tests
             LogAssert.Expect(LogType.Warning, new Regex("Cannot assign null"));
 
             MemberSerializer serializer = For<int>("Health");
-            var snapshot = new ValueSnapshot("Health", typeof(int).AssemblyQualifiedName, null);
+            var snapshot = new ValueSnapshot("Health", null);
 
             serializer.ApplySnapshot(m_behaviour, snapshot);
 
@@ -341,7 +341,7 @@ namespace QuietNoize.SaveKit.Tests
             LogAssert.Expect(LogType.Warning, new Regex("Value type mismatch"));
 
             MemberSerializer serializer = For<int>("Health");
-            var snapshot = new ValueSnapshot("Health", typeof(string).AssemblyQualifiedName, "oops");
+            var snapshot = new ValueSnapshot("Health", "oops");
 
             serializer.ApplySnapshot(m_behaviour, snapshot);
 
@@ -356,7 +356,7 @@ namespace QuietNoize.SaveKit.Tests
             m_behaviour.Bonus = 1;
 
             MemberSerializer serializer = For<int?>("Bonus");
-            var snapshot = new ValueSnapshot("Bonus", typeof(string).AssemblyQualifiedName, "oops");
+            var snapshot = new ValueSnapshot("Bonus", "oops");
 
             serializer.ApplySnapshot(m_behaviour, snapshot);
 
@@ -381,7 +381,7 @@ namespace QuietNoize.SaveKit.Tests
             LogAssert.Expect(LogType.Warning, new Regex("was not found"));
 
             MemberSerializer serializer = For<int>("RenamedField");
-            MemberSnapshotBase snapshot = new ValueSnapshot("RenamedField", typeof(int).AssemblyQualifiedName, 5);
+            MemberSnapshotBase snapshot = new ValueSnapshot("RenamedField", 5);
 
             Assert.DoesNotThrow(() => serializer.ApplySnapshot(m_behaviour, snapshot));
         }

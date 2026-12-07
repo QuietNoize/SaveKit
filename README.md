@@ -8,12 +8,17 @@
 
 > A save system for Unity that stores the state of your scenes: which objects exist, which were destroyed, their active/enabled states, and the values of the components you choose. Everything is configured in the Inspector, with no save-data classes to write.
 
-- Scene state is saved and restored automatically on scene transitions
-- Per-component, per-field selection of what gets saved (including multiple components of the same type)
-- Destroyed and runtime-spawned objects are tracked
-- Per-component `On Pre Load` / `On Post Load` UnityEvents and script callbacks
-- Custom serializer definitions for components that need special handling
-- Async API with progress callbacks, optional GZip compression, custom save metadata, snapshot browsing, and version/identifier checks
+* Scene state is saved and restored automatically on scene transitions
+
+* Per-component, per-field selection of what gets saved (including multiple components of the same type)
+
+* Destroyed and runtime-spawned objects are tracked
+
+* Per-component `On Pre Load` / `On Post Load` UnityEvents and script callbacks
+
+* Custom serializer definitions for components that need special handling
+
+* Async API with progress callbacks, optional GZip compression, custom save metadata, save browsing, and version/identifier checks
 
 ## Installation
 
@@ -21,33 +26,45 @@
 
 ```
 https://github.com/QuietNoize/SaveKit.git?path=/com.quietnoize.savekit
+
+
 ```
 
 Or add to `Packages/manifest.json`:
 
-```json
+```
 {
   "dependencies": {
     "com.quietnoize.savekit": "https://github.com/QuietNoize/SaveKit.git?path=/com.quietnoize.savekit"
   }
 }
+
+
 ```
 
-> **Requirements:** Unity 6 (6000.0+). Uses `JsonUtility` for serialization.
+> **Requirements:** Unity 6 (6000.0+). Zero external dependencies (uses a built-in reflection-based JSON serializer).
 
 ## Setup
 
 For every object whose state you want to save:
 
 1. Add **SaveKit → GameObject Save Handler**.
+
 2. Under **General Settings**, add an **Identifier** (click **+** next to *Identifier*, or add the component manually):
-   - **Guid Identifier**: globally unique, the default choice for scene objects.
-   - **String Identifier**: based on the object name (`Chest`, `Chest (1)`, …).
+
+   * **Guid Identifier**: globally unique, the default choice for scene objects.
+
+   * **String Identifier**: based on the object name (`Chest`, `Chest (1)`, …).
+
 3. *(Optional)* Set **Load Order**. Objects are processed in ascending order, so lower values go first.
+
 4. Under **Components to Save**, click **+ Add Component** and tick the members you want to persist (use the search bar or **All** / **None** buttons to filter and toggle fields).
-   - `Transform` is supported out of the box, and any `MonoBehaviour` works automatically.
-   - Multiple components of the same type on a single `GameObject` are supported and tracked by local number (`#0`, `#1`, …).
-   - `GameObject.activeSelf` and component `enabled` state (`Behaviour`, `Renderer`, `Collider`) are saved and restored automatically.
+
+   * `Transform` is supported out of the box, and any `MonoBehaviour` works automatically.
+
+   * Multiple components of the same type on a single `GameObject` are supported and tracked by local number (`#0`, `#1`, …).
+
+   * `GameObject.activeSelf` and component `enabled` state (`Behaviour`, `Renderer`, `Collider`) are saved and restored automatically.
 
 ### Objects spawned at runtime
 
@@ -57,11 +74,11 @@ For singleton prefabs (such as a **Player**), enable **`Unique Instance`** on th
 
 ## Usage
 
-Most operations are `async` and return `Task` (or `Task<GameSnapshot[]>`). Only one operation can run at a time—starting another while one is in progress throws `InvalidOperationException`. Check `SaveManager.IsBusy` or `SceneLoader.IsBusy` before starting a new operation.
+Most operations are `async` and return `Task` (or `Task<SaveInfo[]>`). Only one operation can run at a time—starting another while one is in progress throws `InvalidOperationException`. Check `SaveManager.IsBusy` or `SceneLoader.IsBusy` before starting a new operation.
 
 ### Save / load a game file
 
-```csharp
+```
 using QuietNoize.SaveKit;
 using System.IO;
 using UnityEngine;
@@ -80,6 +97,8 @@ public class SaveMenu : MonoBehaviour
         await SaveManager.LoadGameFromFileAsync(Path);
     }
 }
+
+
 ```
 
 Loading restores the saved set of active scenes, then applies the saved state to every tracked object.
@@ -88,29 +107,32 @@ Loading restores the saved set of active scenes, then applies the saved state to
 
 Pass `compress: true` to write GZip-compressed save files:
 
-```csharp
+```
 await SaveManager.SaveGameToFileAsync(path, compress: true);
 await SaveManager.SaveGameToFileAsync(path, p => progressBar.value = p, compress: true);
+
+
 ```
 
 `LoadGameFromFileAsync` detects GZip-compressed and plain JSON files automatically, so existing uncompressed saves continue to load without changes.
 
 ### Progress callback
 
-```csharp
+```
 await SaveManager.SaveGameToFileAsync(path, p => progressBar.value = p);
 await SaveManager.LoadGameFromFileAsync(path, p => progressBar.value = p);
+
+
 ```
 
 `p` goes from `0` to `1`.
 
-### Save metadata & snapshots
+### Save metadata & listing saves
 
-You can attach custom `[Serializable]` metadata (such as a chapter name, playtime, or timestamp) when saving, list all valid saves in a folder as `GameSnapshot` structs, and load directly from a `GameSnapshot` without re-reading the file:
+You can attach custom `[Serializable]` metadata (such as a chapter name, playtime, or timestamp) when saving, list all valid saves in a folder as lightweight `SaveInfo` structs, and load directly from a `SaveInfo`:
 
-```csharp
+```
 using QuietNoize.SaveKit;
-using QuietNoize.SaveKit.Data;
 using System;
 using UnityEngine;
 
@@ -127,49 +149,57 @@ await SaveManager.SaveGameToFileAsync(path, metadata);
 await SaveManager.SaveGameToFileAsync(path, p => progressBar.value = p, compress: true, metadata);
 
 // List all valid saves in a directory (async with optional progress, or synchronous)
-GameSnapshot[] snapshots = await SaveManager.GetAllGameSnapshotsAsync(saveDirectory, p => progressBar.value = p);
+SaveInfo[] saves = await SaveManager.GetAllSavesFromDirectoryAsync(saveDirectory, p => progressBar.value = p);
 // Or synchronously:
-// GameSnapshot[] snapshots = SaveManager.GetAllGameSnapshots(saveDirectory);
+// SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(saveDirectory);
 
-foreach (GameSnapshot snapshot in snapshots)
+foreach (SaveInfo save in saves)
 {
-    Debug.Log($"{snapshot.SaveTitle} ({snapshot.GameVersion})");
+    Debug.Log($"{save.SaveTitle} ({save.GameVersion}) — {save.FilePath}");
 
-    if (snapshot.TryGetMetadata(out SaveMetadata meta))
+    if (save.TryGetMetadata(out SaveMetadata meta))
         Debug.Log($"Chapter: {meta.Chapter}, Playtime: {meta.PlaytimeSeconds}s");
 }
 
-// Load directly from a GameSnapshot
-await SaveManager.LoadGameFromSnapshotAsync(snapshots[0]);
-await SaveManager.LoadGameFromSnapshotAsync(snapshots[0], p => progressBar.value = p, ignoreVersionMismatch: false);
+// Load directly from a SaveInfo
+await SaveManager.LoadGameAsync(saves[0]);
+await SaveManager.LoadGameAsync(saves[0], p => progressBar.value = p, ignoreVersionMismatch: false);
+
+
 ```
 
-`GameSnapshot` exposes `SaveTitle` (the save file name without extension), `GameIdentifier`, `GameVersion`, `ActiveScenes`, `Metadata`, `GetMetadata<T>()`, and `TryGetMetadata<T>(out T metadata)`. Both `GetAllGameSnapshots` and `GetAllGameSnapshotsAsync` detect plain and GZip-compressed files automatically while skipping `.tmp`, `.bak`, and unreadable files.
+`SaveInfo` exposes `SaveTitle` (the save file name without extension), `GameIdentifier`, `GameVersion`, `ActiveScenes`, `Metadata`, `FilePath`, `GetMetadata<T>()`, and `TryGetMetadata<T>(out T metadata)`. Both `GetAllSavesFromDirectory` and `GetAllSavesFromDirectoryAsync` detect plain and GZip-compressed files automatically while skipping `.tmp`, `.bak`, and unreadable files.
 
 ### Version & game identifier validation
 
-Each save records a game identifier (`GameSnapshot.GameIdentifier`) and `Application.version`. Instead of `Application.identifier`, SaveKit builds the game identifier from `Application.companyName` and `Application.productName` using the format:
+Each save records a game identifier (`SaveInfo.GameIdentifier`) and `Application.version`. Instead of `Application.identifier`, SaveKit builds the game identifier from `Application.companyName` and `Application.productName` using the format:
 
 ```
 com.<company>.<product>
+
+
 ```
 
 Both `Application.companyName` and `Application.productName` have all spaces removed and are converted to lowercase (using invariant culture)—for example, `"Quiet Noize"` and `"My Game"` produce `com.quietnoize.mygame`. Because the identifier depends only on **Company Name** and **Product Name** in **Project Settings → Player**, saves remain consistent across platforms regardless of platform-specific bundle/package IDs; however, changing either of those two fields will change the generated identifier.
 
-On load (`LoadGameFromFileAsync` or `LoadGameFromSnapshotAsync`):
-- If the saved game identifier does not match the current game's identifier, loading throws `InvalidOperationException` (and `GetAllGameSnapshots` skips saves from other games).
-- If `Application.version` differs, `SaveManager.OnVersionMismatch` is invoked with `(savedVersion, currentVersion)` and loading throws `InvalidOperationException`, unless `ignoreVersionMismatch: true` is passed:
+On load (`LoadGameFromFileAsync` or `LoadGameAsync`):
 
-```csharp
+* If the saved game identifier does not match the current game's identifier, loading throws `InvalidOperationException` (and `GetAllSavesFromDirectory` skips saves from other games).
+
+* If `Application.version` differs, `SaveManager.OnVersionMismatch` is invoked with `(savedVersion, currentVersion)` and loading throws `InvalidOperationException`, unless `ignoreVersionMismatch: true` is passed:
+
+```
 // Force-load a save from another version (e.g. after user confirmation)
 await SaveManager.LoadGameFromFileAsync(path, ignoreVersionMismatch: true);
 await SaveManager.LoadGameFromFileAsync(path, p => progressBar.value = p, ignoreVersionMismatch: true);
-await SaveManager.LoadGameFromSnapshotAsync(snapshot, ignoreVersionMismatch: true);
+await SaveManager.LoadGameAsync(saveInfo, ignoreVersionMismatch: true);
+
+
 ```
 
 ### Error handling
 
-```csharp
+```
 try
 {
     await SaveManager.LoadGameFromFileAsync(path);
@@ -178,6 +208,8 @@ catch (System.Exception e)
 {
     Debug.LogError($"Load failed: {e.Message}");
 }
+
+
 ```
 
 If some objects fail to serialize or deserialize, the error is an `AggregateException` that contains each individual failure.
@@ -186,7 +218,7 @@ If some objects fail to serialize or deserialize, the error is an `AggregateExce
 
 Use `SceneLoader` instead of `SceneManager` so scene state is kept between transitions. Leaving a scene saves its state, and entering it restores it.
 
-```csharp
+```
 // Replace the current scene(s)
 await SceneLoader.LoadSceneAsync("Level2", p => loadingBar.value = p);
 
@@ -195,6 +227,8 @@ await SceneLoader.LoadSceneAdditiveAsync("Interior", setActive: true);
 
 // Save the scene's state and unload it
 await SceneLoader.UnloadSceneAsync("Interior");
+
+
 ```
 
 `UnloadSceneAsync` throws if the scene isn't loaded or is the last loaded scene.
@@ -206,19 +240,26 @@ Objects in `DontDestroyOnLoad` are saved and restored as well.
 Both `SaveManager` and `SceneLoader` expose static events to react to operations globally (for example, showing a loading screen or pausing input).
 
 **`SaveManager`**:
-- `OnSaveStarted` / `OnSaveSucceeded` / `OnSaveFailed` (`Action<Exception>`) / `OnSaveCompleted`
-- `OnLoadStarted` / `OnLoadSucceeded` / `OnLoadFailed` (`Action<Exception>`) / `OnLoadCompleted`
-- `OnGetAllGameSnapshotsStarted` / `OnGetAllGameSnapshotsSucceeded` / `OnGetAllGameSnapshotsFailed` (`Action<Exception>`) / `OnGetAllGameSnapshotsCompleted`
-- `OnVersionMismatch` (`Action<string, string>` — saved version, current `Application.version`)
+
+* `OnSaveStarted` / `OnSaveSucceeded` / `OnSaveFailed` (`Action<Exception>`) / `OnSaveCompleted`
+
+* `OnLoadStarted` / `OnLoadSucceeded` / `OnLoadFailed` (`Action<Exception>`) / `OnLoadCompleted`
+
+* `OnGetAllSavesFromDirectoryStarted` / `OnGetAllSavesFromDirectorySucceeded` / `OnGetAllSavesFromDirectoryFailed` (`Action<Exception>`) / `OnGetAllSavesFromDirectoryCompleted`
+
+* `OnVersionMismatch` (`Action<string, string>` — saved version, current `Application.version`)
 
 **`SceneLoader`**:
-- `OnLoadStarted` / `OnLoadCompleted` (`LoadSceneAsync`)
-- `OnLoadAdditiveStarted` / `OnLoadAdditiveCompleted` (`LoadSceneAdditiveAsync`)
-- `OnUnloadStarted` / `OnUnloadCompleted` (`UnloadSceneAsync`)
+
+* `OnLoadStarted` / `OnLoadCompleted` (`LoadSceneAsync`)
+
+* `OnLoadAdditiveStarted` / `OnLoadAdditiveCompleted` (`LoadSceneAdditiveAsync`)
+
+* `OnUnloadStarted` / `OnUnloadCompleted` (`UnloadSceneAsync`)
 
 `*Succeeded` events fire only when the operation finishes without errors, `*Failed` events pass the thrown `Exception`, and `*Completed` events are guaranteed to fire even if an operation throws. Exceptions inside event handlers are caught and logged without interrupting the operation or other subscribers.
 
-```csharp
+```
 void OnEnable()
 {
     SaveManager.OnSaveStarted += ShowSavingIndicator;
@@ -238,16 +279,19 @@ void OnDisable()
     SceneLoader.OnLoadStarted -= ShowLoadingScreen;
     SceneLoader.OnLoadCompleted -= HideLoadingScreen;
 }
+
+
 ```
 
 ### Load hooks
 
 You can react to loading either in the Inspector or in code:
 
-- **Inspector:** Expand **Load Events** on any component card in `GameObjectSaveHandler` to wire up **On Pre Load** and **On Post Load** `UnityEvent` callbacks.
-- **Code:** Implement `IPreLoadHandler` and/or `IPostLoadHandler` on any saved component:
+* **Inspector:** Expand **Load Events** on any component card in `GameObjectSaveHandler` to wire up **On Pre Load** and **On Post Load** `UnityEvent` callbacks.
 
-```csharp
+* **Code:** Implement `IPreLoadHandler` and/or `IPostLoadHandler` on any saved component:
+
+```
 using QuietNoize.SaveKit;
 using UnityEngine;
 
@@ -258,24 +302,28 @@ public class Health : MonoBehaviour, IPreLoadHandler, IPostLoadHandler
     public void OnPreLoad()  { /* before values are applied */ }
     public void OnPostLoad() { /* values applied, refresh UI, etc. */ }
 }
+
+
 ```
 
 ### Looking up objects by ID
 
-```csharp
+```
 using QuietNoize.SaveKit.Identification;
 
 if (IdentifierBase.TryGetIdentifierById<IdentifierBase>(id, out var identifier))
 {
     var go = identifier.gameObject;
 }
+
+
 ```
 
 ## Custom serialization
 
 By default, a `MonoBehaviour`'s serializable fields (public, `[SerializeField]`, `[SerializeReference]`) are listed in the Inspector and you pick which ones to save. To support built-in Unity components or control the member list yourself (for example, to include properties), derive from `ComponentSerializerDefinition<T>`:
 
-```csharp
+```
 using QuietNoize.SaveKit.Serialization;
 using System;
 using UnityEngine;
@@ -290,13 +338,18 @@ public class RigidbodySerializerDefinition : ComponentSerializerDefinition<Rigid
         new MemberSerializerDefinition(nameof(Rigidbody.mass), typeof(float))
     };
 }
+
+
 ```
 
 The definition is discovered automatically—nothing needs to be registered. Properties must have both an instance getter and setter. Members can be pre-selected via `isSelected`, and any serialized fields you add to your `ComponentSerializerDefinition<T>` subclass are displayed in the Inspector card above **Members**.
 
 ## Notes
 
-- **What can be saved:** field types supported by Unity's `JsonUtility`, plus arrays and generic collections (`List<T>`, `Stack<T>`, …) of them. Dictionaries are not supported. Unity object references are not supported.
-- Scalar values are written to the save file only if they **changed since `Awake`**; non-null collections are always serialized.
-- Saves are UTF-8 JSON (optionally GZip-compressed when `compress: true` is passed) with atomic writes and `.bak` backups; compressed and uncompressed files are detected automatically on load.
-- Saved types are stored by assembly-qualified name. Renaming or moving a saved component class will break existing saves.
+* **What can be saved:** primitives, strings, enums, `UnityEngine` value types (`Vector3`, `Quaternion`, `Color`, …), `[Serializable]` structs and classes, `[SerializeReference]` fields, plus arrays and generic collections (`List<T>`, `Stack<T>`, …) of them. Dictionaries and `UnityEngine.Object` references are not supported.
+
+* Scalar values are written to the save file only if they **changed since `Awake`**; non-null collections are always serialized.
+
+* Saves are compact UTF-8 JSON (default and empty fields are omitted to reduce file size, and GZip compression is available via `compress: true`) with atomic writes and `.bak` backups; compressed and uncompressed files are detected automatically on load.
+
+* Saved types are stored by assembly-qualified name. Renaming or moving a saved component class will break existing saves.
