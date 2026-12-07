@@ -1,6 +1,7 @@
 namespace QuietNoize.SaveKit
 {
     using System;
+    using System.IO;
 
     /// <summary>
     /// Represents lightweight metadata and file location details for a saved game.
@@ -44,14 +45,13 @@ namespace QuietNoize.SaveKit
         public string FilePath { get; }
 
         internal SaveInfo(
-            string saveTitle,
             string gameIdentifier,
             string gameVersion,
             string[] activeScenes,
             object metadata,
             string filePath)
         {
-            SaveTitle = saveTitle;
+            SaveTitle = Path.GetFileNameWithoutExtension(filePath);
             GameIdentifier = gameIdentifier;
             GameVersion = gameVersion;
             ActiveScenes = activeScenes;

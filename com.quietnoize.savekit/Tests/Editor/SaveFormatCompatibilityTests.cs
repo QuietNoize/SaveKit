@@ -110,7 +110,6 @@ namespace QuietNoize.SaveKit.Tests
         public void GameSnapshot_WritesGameInfoUnderStableFieldNames()
         {
             var game = new GameSnapshot(
-                "test_save",
                 new[] { "Level1" },
                 new[] { new SceneSnapshot("Level1", new GameObjectSnapshot[0]) },
                 new TestSaveMetadata { Title = "Slot" }

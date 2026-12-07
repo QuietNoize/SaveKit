@@ -127,7 +127,6 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual(8, snapshot.ComponentSnapshots[0].Members.Length);
 
             var game = new GameSnapshot(
-                "test_save",
                 new[] { "Level1" },
                 new[] { new SceneSnapshot("Level1", new[] { snapshot }) },
                 null

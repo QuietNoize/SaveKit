@@ -50,7 +50,6 @@ namespace QuietNoize.SaveKit.Tests
         private static GameSnapshot SnapshotOf(string sceneName)
         {
             return new GameSnapshot(
-                "test_save",
                 new[] { sceneName },
                 new[] { new SceneSnapshot(sceneName, Array.Empty<GameObjectSnapshot>()) },
                 null

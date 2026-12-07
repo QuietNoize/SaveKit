@@ -623,7 +623,6 @@ namespace QuietNoize.SaveKit
             InvokeEvent(OnSaveStarted, nameof(OnSaveStarted));
 
             string[] activeSceneNames = SceneLoader.GetLoadedSceneNames(true);
-            string saveTitle = Path.GetFileNameWithoutExtension(pathToFile);
 
             yield return SaveSceneStatesAsyncRoutine(
                 activeSceneNames,
@@ -631,7 +630,6 @@ namespace QuietNoize.SaveKit
             );
 
             var snapshot = new GameSnapshot(
-                saveTitle,
                 activeSceneNames,
                 s_sceneSnapshots.ToArray(),
                 metadata

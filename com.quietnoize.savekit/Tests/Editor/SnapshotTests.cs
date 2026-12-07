@@ -99,7 +99,6 @@ namespace QuietNoize.SaveKit.Tests
             );
 
             return new GameSnapshot(
-                "test_save",
                 new[] { "Level1", "DontDestroyOnLoad" },
                 new[] { new SceneSnapshot("Level1", new[] { alive, destroyed }) },
                 null
@@ -172,7 +171,6 @@ namespace QuietNoize.SaveKit.Tests
         private static GameSnapshot BuildEmptyGame(object metadata)
         {
             return new GameSnapshot(
-                "test_save",
                 new[] { "Level1" },
                 new[] { new SceneSnapshot("Level1", Array.Empty<GameObjectSnapshot>()) },
                 metadata

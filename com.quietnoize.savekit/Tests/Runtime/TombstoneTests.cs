@@ -126,7 +126,6 @@ namespace QuietNoize.SaveKit.Tests
             Assert.IsTrue(FindTombstone(name).TryGetSnapshot(out GameObjectSnapshot snapshot));
 
             var game = new GameSnapshot(
-                "test_save",
                 new[] { "Level1" },
                 new[] { new SceneSnapshot("Level1", new[] { snapshot }) },
                 null
