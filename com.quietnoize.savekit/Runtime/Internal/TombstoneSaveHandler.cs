@@ -55,14 +55,12 @@ namespace QuietNoize.SaveKit.Internal
                 {
                     SceneManager.MoveGameObjectToScene(tombstoneObject, targetScene);
                 }
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 else
                 {
                     Debug.LogWarning(
                         $"[{nameof(TombstoneSaveHandler)}] Failed to move '{tombstoneObject.name}' to scene '{sceneName}' (IsValid={targetScene.IsValid()}, isLoaded={targetScene.isLoaded})."
                     );
                 }
-#endif
             }
 
             var tombstone = tombstoneObject.AddComponent<TombstoneSaveHandler>();
