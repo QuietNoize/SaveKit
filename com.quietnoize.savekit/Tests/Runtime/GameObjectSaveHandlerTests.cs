@@ -50,7 +50,7 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual(5, snapshot.Order);
             Assert.AreEqual(1, snapshot.ComponentSnapshots.Length);
             Assert.AreEqual(
-                typeof(SaveKitTestBehaviour).AssemblyQualifiedName,
+                typeof(SaveKitTestBehaviour).FullName,
                 snapshot.ComponentSnapshots[0].Type
             );
             yield return null;
@@ -240,7 +240,7 @@ namespace QuietNoize.SaveKit.Tests
         // ---- Components that went missing ------------------------------------------
 
         [UnityTest]
-        public IEnumerator Apply_ComponentThatWasRemoved_IsAddedBackAndRestored()
+        public IEnumerator Apply_ComponentThatWasRemoved_WarnsAndSkips()
         {
             GameObjectSaveHandler handler = CreateHandler(
                 SaveKitTestUtil.UniqueName("Hero"), 0, out SaveKitTestBehaviour b, "Health");
@@ -252,11 +252,10 @@ namespace QuietNoize.SaveKit.Tests
             yield return null;
             Assert.IsNull(handler.GetComponent<SaveKitTestBehaviour>());
 
+            LogAssert.Expect(LogType.Warning, new Regex("Unable to restore component"));
             handler.ApplyComponentSnapshots(snapshot.ComponentSnapshots);
 
-            var restored = handler.GetComponent<SaveKitTestBehaviour>();
-            Assert.IsNotNull(restored, "The missing component must be added back.");
-            Assert.AreEqual(42, restored.Health);
+            Assert.IsNull(handler.GetComponent<SaveKitTestBehaviour>(), "Removed component must not be added back.");
         }
 
         [UnityTest]
@@ -325,7 +324,7 @@ namespace QuietNoize.SaveKit.Tests
 
             // Local number 9 was never registered on this handler.
             var unregistered = new ComponentSnapshot(
-                typeof(SaveKitTestBehaviour).AssemblyQualifiedName,
+                typeof(SaveKitTestBehaviour).FullName,
                 9u,
                 true,
                 new MemberSnapshotBase[0],
@@ -352,7 +351,7 @@ namespace QuietNoize.SaveKit.Tests
             };
 
             var snapshot = new ComponentSnapshot(
-                typeof(SaveKitTestBehaviour).AssemblyQualifiedName, 0u, true, members, -1);
+                typeof(SaveKitTestBehaviour).FullName, 0u, true, members, -1);
 
             // A snapshot member with no matching serializer (for example the field was
             // deselected or renamed) is skipped, and the remaining members are still applied.

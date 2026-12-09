@@ -1,5 +1,6 @@
 namespace QuietNoize.SaveKit.Internal.Serialization
 {
+    using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Data;
     using System;
     using System.Collections;
@@ -16,14 +17,14 @@ namespace QuietNoize.SaveKit.Internal.Serialization
 
         internal string Name => m_name;
 
-        internal Type MemberType => Type.GetType(m_memberType);
+        internal Type MemberType => TypeResolver.Resolve(m_memberType);
 
         internal MemberSerializer() { }
 
         internal MemberSerializer(string name, Type type)
         {
             m_name = name;
-            m_memberType = type.AssemblyQualifiedName;
+            m_memberType = type.FullName;
         }
 
         internal void OnAwake(Component component)

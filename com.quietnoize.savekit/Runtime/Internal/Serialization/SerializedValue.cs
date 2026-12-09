@@ -1,6 +1,7 @@
 namespace QuietNoize.SaveKit.Internal.Serialization
 {
     using QuietNoize.SaveKit.Identification;
+    using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.ReferenceManagement;
     using System;
     using System.Reflection;
@@ -76,7 +77,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             string json = JsonSaveSerializer.ToJson(wrapper);
 
             return new SerializedValue(
-                valueType.AssemblyQualifiedName,
+                valueType.FullName,
                 json,
                 ReferenceKind.None
             );
@@ -92,7 +93,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             {
                 string json = JsonSaveSerializer.ToJson(new ValueWrapper<string>(key));
                 return new SerializedValue(
-                    unityObject.GetType().AssemblyQualifiedName,
+                    unityObject.GetType().FullName,
                     json,
                     ReferenceKind.Asset
                 );
@@ -160,7 +161,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             string json = JsonSaveSerializer.ToJson(new ValueWrapper<SceneRefPayload>(payload));
 
             return new SerializedValue(
-                savedType.AssemblyQualifiedName,
+                savedType.FullName,
                 json,
                 ReferenceKind.SceneObject
             );
@@ -219,7 +220,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             if (string.IsNullOrEmpty(m_type))
                 return null;
 
-            var valueType = Type.GetType(m_type);
+            var valueType = TypeResolver.Resolve(m_type);
             if (valueType == null)
                 throw new TypeLoadException($"Unable to resolve saved type '{m_type}'.");
 

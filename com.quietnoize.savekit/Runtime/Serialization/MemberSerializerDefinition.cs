@@ -1,5 +1,6 @@
 namespace QuietNoize.SaveKit.Serialization
 {
+    using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Serialization;
     using System;
     using System.Collections.Generic;
@@ -24,7 +25,7 @@ namespace QuietNoize.SaveKit.Serialization
         [SerializeField] private bool m_isSelected;
 
         internal string Name => m_name;
-        internal Type MemberType => Type.GetType(m_memberType);
+        internal Type MemberType => TypeResolver.Resolve(m_memberType);
         internal bool IsSelected => m_isSelected;
 
         /// <summary>
@@ -41,7 +42,7 @@ namespace QuietNoize.SaveKit.Serialization
             bool isSelected = false)
         {
             m_name = name;
-            m_memberType = memberType.AssemblyQualifiedName;
+            m_memberType = memberType.FullName;
             m_isSelected = isSelected;
         }
 

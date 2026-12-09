@@ -319,3 +319,22 @@ The definition is discovered automatically—nothing needs to be registered. Pro
 - Scalar values are written to the save file only if they **changed since `Awake`**; non-null collections are always serialized.
 - Saves are compact UTF-8 JSON (default and empty fields are omitted to reduce file size, and GZip compression is available via `compress: true`) with atomic writes and `.bak` backups; compressed and uncompressed files are detected automatically on load.
 - Saved types are stored by assembly-qualified name. Renaming or moving a saved component class will break existing saves.
+- Saved values are applied only to components already present on the `GameObject`; if a component was removed, it is skipped with a warning rather than re-added automatically.
+
+
+## Tests
+
+SaveKit includes both EditMode and PlayMode test suites under `Tests/`.
+
+If you installed the package via Package Manager and want its tests to appear in **Window → General → Test Runner**, add `com.quietnoize.savekit` to the `testables` array in `Packages/manifest.json`:
+
+```json
+{
+  "dependencies": {
+    "com.quietnoize.savekit": "https://github.com/QuietNoize/SaveKit.git?path=/com.quietnoize.savekit"
+  },
+  "testables": [
+    "com.quietnoize.savekit"
+  ]
+}
+```

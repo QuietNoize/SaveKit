@@ -69,7 +69,7 @@ namespace QuietNoize.SaveKit.Tests
         {
             SerializedValue value = SerializedValue.FromObject(5);
 
-            Assert.AreEqual(typeof(int).AssemblyQualifiedName, value.TypeName);
+            Assert.AreEqual(typeof(int).FullName, value.TypeName);
         }
 
         [Test]

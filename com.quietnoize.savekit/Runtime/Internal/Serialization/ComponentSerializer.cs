@@ -79,7 +79,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             };
 
             return new ComponentSnapshot(
-                m_component.GetType().AssemblyQualifiedName,
+                m_component.GetType().FullName,
                 m_localNumber,
                 isEnabled,
                 memberSnapshots.ToArray(),
@@ -92,7 +92,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             if (m_component == null)
                 throw new InvalidOperationException("Component is null.");
 
-            if (snapshot.Type != m_component.GetType().AssemblyQualifiedName)
+            if (TypeResolver.Resolve(snapshot.Type) != m_component.GetType())
             {
                 throw new InvalidOperationException(
                     $"Snapshot type mismatch. Expected '{m_component.GetType().FullName}', " +

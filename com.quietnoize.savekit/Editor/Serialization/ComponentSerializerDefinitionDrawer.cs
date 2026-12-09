@@ -1,6 +1,7 @@
 namespace QuietNoize.SaveKit.Editor.Serialization
 {
     using QuietNoize.SaveKit.Identification;
+    using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Serialization;
 
     using System;
@@ -902,7 +903,7 @@ namespace QuietNoize.SaveKit.Editor.Serialization
             if (s_typeCache.TryGetValue(typeName, out Type type))
                 return type;
 
-            type = Type.GetType(typeName);
+            type = TypeResolver.Resolve(typeName);
             s_typeCache[typeName] = type;
 
             return type;

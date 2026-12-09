@@ -25,7 +25,7 @@ namespace QuietNoize.SaveKit.Tests
             string json = JsonSaveSerializer.ToJson(new Holder { Collection = collection }, false);
             SerializedCollection restored = JsonSaveSerializer.FromJson<Holder>(json).Collection;
 
-            return restored.ToCollection(source.GetType().AssemblyQualifiedName);
+            return restored.ToCollection(source.GetType().FullName);
         }
 
         // ---- Arrays and lists ------------------------------------------------------
@@ -177,7 +177,7 @@ namespace QuietNoize.SaveKit.Tests
         {
             var collection = new SerializedCollection(new[] { 1, 2 });
 
-            object restored = collection.ToCollection(typeof(IList<int>).AssemblyQualifiedName);
+            object restored = collection.ToCollection(typeof(IList<int>).FullName);
 
             Assert.IsInstanceOf<List<int>>(restored);
         }
@@ -190,7 +190,7 @@ namespace QuietNoize.SaveKit.Tests
             var collection = new SerializedCollection(new int[0]);
 
             Assert.Throws<NotSupportedException>(() =>
-                collection.ToCollection(typeof(Dictionary<string, int>).AssemblyQualifiedName));
+                collection.ToCollection(typeof(Dictionary<string, int>).FullName));
         }
 
         [Test]
@@ -199,7 +199,7 @@ namespace QuietNoize.SaveKit.Tests
             var collection = new SerializedCollection(new int[0]);
 
             Assert.Throws<NotSupportedException>(() =>
-                collection.ToCollection(typeof(int[,]).AssemblyQualifiedName));
+                collection.ToCollection(typeof(int[,]).FullName));
         }
 
         [Test]
@@ -233,7 +233,7 @@ namespace QuietNoize.SaveKit.Tests
             var collection = new SerializedCollection(new object[] { null });
 
             Assert.Throws<InvalidOperationException>(() =>
-                collection.ToCollection(typeof(List<int>).AssemblyQualifiedName));
+                collection.ToCollection(typeof(List<int>).FullName));
         }
 
         [Test]
@@ -243,7 +243,7 @@ namespace QuietNoize.SaveKit.Tests
             var collection = new SerializedCollection(new[] { "x" });
 
             Assert.Throws<InvalidCastException>(() =>
-                collection.ToCollection(typeof(List<int>).AssemblyQualifiedName));
+                collection.ToCollection(typeof(List<int>).FullName));
         }
 
         [Test]

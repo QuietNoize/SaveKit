@@ -12,8 +12,8 @@ namespace QuietNoize.SaveKit.Tests
 
     internal sealed class SnapshotTests
     {
-        private static readonly string IntType = typeof(int).AssemblyQualifiedName;
-        private static readonly string ListType = typeof(List<int>).AssemblyQualifiedName;
+        private static readonly string IntType = typeof(int).FullName;
+        private static readonly string ListType = typeof(List<int>).FullName;
 
         // ---- ValueSnapshot ---------------------------------------------------------
 
@@ -82,7 +82,7 @@ namespace QuietNoize.SaveKit.Tests
             };
 
             var component = new ComponentSnapshot(
-                typeof(SaveKitTestBehaviour).AssemblyQualifiedName,
+                typeof(SaveKitTestBehaviour).FullName,
                 2u,
                 false,
                 members,
@@ -137,7 +137,7 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual(1, chest.ComponentSnapshots.Length);
 
             ComponentSnapshot component = chest.ComponentSnapshots[0];
-            Assert.AreEqual(typeof(SaveKitTestBehaviour).AssemblyQualifiedName, component.Type);
+            Assert.AreEqual(typeof(SaveKitTestBehaviour).FullName, component.Type);
             Assert.AreEqual(2u, component.LocalNumber);
             Assert.IsFalse(component.IsEnabled);
             Assert.AreEqual(4, component.Members.Length);

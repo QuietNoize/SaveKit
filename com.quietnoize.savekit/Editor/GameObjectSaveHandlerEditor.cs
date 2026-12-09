@@ -30,14 +30,14 @@ namespace QuietNoize.SaveKit.Editor
         private void OnEnable()
         {
             m_identifier = serializedObject.FindProperty("m_identifier");
-
-            m_componentDefinitions =
-                serializedObject.FindProperty("m_componentDefinitions");
-
+            m_componentDefinitions = serializedObject.FindProperty("m_componentDefinitions");
             m_prefabGuid = serializedObject.FindProperty("m_prefabGuid");
             m_order = serializedObject.FindProperty("m_order");
 
-            RefreshComponentDefinitions();
+            if (!EditorApplication.isPlaying)
+            {
+                RefreshComponentDefinitions();
+            }
         }
 
         public override void OnInspectorGUI()
@@ -52,17 +52,35 @@ namespace QuietNoize.SaveKit.Editor
             if ((target as GameObjectSaveHandler).IsNested)
             {
                 DrawNestedNotice();
+                serializedObject.ApplyModifiedProperties();
                 return;
             }
 
-            ComponentSerializerDefinitionEditorUtility
-                .EnsureUniqueLocalNumbers(m_componentDefinitions);
+            if (EditorApplication.isPlaying)
+            {
+                EditorGUILayout.Space(SectionSpacing);
+                EditorGUILayout.HelpBox(
+                    "Editing is disabled in Play Mode.",
+                    MessageType.Info
+                );
+            }
+            else
+            {
+                ComponentSerializerDefinitionEditorUtility
+                    .EnsureUniqueLocalNumbers(m_componentDefinitions);
+            }
 
-            DrawGeneralSettings();
-            DrawPrefabSettings();
-            DrawComponentDefinitions();
+            using (new EditorGUI.DisabledScope(EditorApplication.isPlaying))
+            {
+                DrawGeneralSettings();
+                DrawPrefabSettings();
+                DrawComponentDefinitions();
+            }
 
-            serializedObject.ApplyModifiedProperties();
+            if (!EditorApplication.isPlaying)
+            {
+                serializedObject.ApplyModifiedProperties();
+            }
         }
 
         #endregion

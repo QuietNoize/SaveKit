@@ -127,7 +127,7 @@ namespace QuietNoize.SaveKit.Tests
 
             ComponentSnapshot snapshot = serializer.ToSnapshot();
 
-            Assert.AreEqual(typeof(SaveKitTestBehaviour).AssemblyQualifiedName, snapshot.Type);
+            Assert.AreEqual(typeof(SaveKitTestBehaviour).FullName, snapshot.Type);
             Assert.AreEqual(3u, snapshot.LocalNumber);
             Assert.AreEqual(3u, serializer.LocalNumber);
             Assert.AreEqual(typeof(SaveKitTestBehaviour), serializer.ComponentType);

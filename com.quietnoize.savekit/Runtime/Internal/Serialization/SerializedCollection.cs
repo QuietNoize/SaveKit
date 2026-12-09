@@ -37,7 +37,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                     nameof(collectionTypeName)
                 );
 
-            Type collectionType = Type.GetType(collectionTypeName);
+            Type collectionType = TypeResolver.Resolve(collectionTypeName);
 
             if (collectionType == null)
                 throw new TypeLoadException(

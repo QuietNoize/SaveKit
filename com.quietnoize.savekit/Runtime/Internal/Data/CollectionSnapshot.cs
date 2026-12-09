@@ -54,7 +54,7 @@ namespace QuietNoize.SaveKit.Internal.Data
                 );
             }
 
-            m_collectionType = value.GetType().AssemblyQualifiedName;
+            m_collectionType = value.GetType().FullName;
             m_isNull = false;
             m_values = new SerializedCollection(items);
         }

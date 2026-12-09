@@ -184,21 +184,22 @@ namespace QuietNoize.SaveKit
                 sceneNames.Add(scene.name);
             }
 
-            var allObjects = GameObject.FindObjectsByType<GameObject>(
-                FindObjectsInactive.Include
-            );
-
             if (!acrossScenesIncluded)
                 return sceneNames.ToArray();
 
-            foreach (var gameObject in allObjects)
+            var handlers = UnityEngine.Object.FindObjectsByType<SaveHandlerBase>(
+                FindObjectsInactive.Include
+            );
+
+            foreach (var handler in handlers)
             {
-                Scene scene = gameObject.scene;
+                Scene scene = handler.gameObject.scene;
 
                 if (scene.IsValid() &&
                     scene.name == DontDestroyOnLoadSceneName)
                 {
                     sceneNames.Add(scene.name);
+                    break;
                 }
             }
 

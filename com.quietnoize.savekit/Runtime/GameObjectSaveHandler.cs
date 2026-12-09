@@ -29,6 +29,8 @@ namespace QuietNoize.SaveKit
 
         private List<ComponentSerializer> m_componentsToSave = new();
 
+        private static bool s_isAppQuitting = false;
+
         internal override int Order => m_order;
 
         internal bool IsNested =>
@@ -61,14 +63,14 @@ namespace QuietNoize.SaveKit
 
         void OnDestroy()
         {
+            if (s_isAppQuitting || SceneLoader.IsSceneTransitionInProgress)
+                return;
+
 #if UNITY_EDITOR
             if (UnityEditor.EditorApplication.isPlaying &&
                 !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)
                 return;
 #endif
-
-            if (SceneLoader.IsSceneTransitionInProgress)
-                return;
 
             CreateTombstone();
         }
@@ -76,6 +78,14 @@ namespace QuietNoize.SaveKit
         #endregion
 
         #region Initialization
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Init()
+        {
+            s_isAppQuitting = false;
+            Application.quitting -= () => s_isAppQuitting = true;
+            Application.quitting += () => s_isAppQuitting = true;
+        }
 
         private void CreateComponentSerializers()
         {
@@ -158,7 +168,7 @@ namespace QuietNoize.SaveKit
 
             foreach (var snapshot in snapshots)
             {
-                Type componentType = Type.GetType(snapshot.Type);
+                Type componentType = TypeResolver.Resolve(snapshot.Type);
                 uint localNumber = snapshot.LocalNumber;
 
                 if (componentType == null)
@@ -201,6 +211,17 @@ namespace QuietNoize.SaveKit
                 Component component = owner
                     .GetComponents(componentType)
                     .FirstOrDefault(c => !assignedComponents.Contains(c));
+
+                if (component == null)
+                {
+                    Debug.LogWarning(
+                        $"[{nameof(GameObjectSaveHandler)}] Unable to restore component " +
+                        $"'{componentType.Name}': component was not found on '{owner.name}'.",
+                        owner
+                    );
+
+                    continue;
+                }
 
                 assignedComponents.Add(component);
                 componentSerializer.OverrideComponent(component);
