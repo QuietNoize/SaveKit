@@ -96,26 +96,33 @@ namespace QuietNoize.SaveKit.Serialization
             return members.ToArray();
         }
 
-        private static bool IsSerializableType(Type type)
+        private static bool IsSerializableType(Type type, bool allowAssetReferences = true)
         {
             if (type == null)
                 return false;
 
-            if (typeof(Delegate).IsAssignableFrom(type) ||
-                typeof(UnityEngine.Object).IsAssignableFrom(type))
-            {
+            if (typeof(Delegate).IsAssignableFrom(type))
                 return false;
-            }
+
+            if (typeof(UnityEngine.Object).IsAssignableFrom(type))
+                return allowAssetReferences && IsSupportedUnityObjectType(type);
 
             if (type.IsArray)
-                return type.GetArrayRank() == 1 && IsSerializableType(type.GetElementType());
+            {
+                return type.GetArrayRank() == 1 &&
+                       IsSerializableElement(type.GetElementType(), allowAssetReferences);
+            }
 
             if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))
-                return IsSerializableType(type.GetGenericArguments()[0]);
+            {
+                return IsSerializableElement(
+                    type.GetGenericArguments()[0],
+                    allowAssetReferences);
+            }
 
             Type nullable = Nullable.GetUnderlyingType(type);
             if (nullable != null)
-                return IsSerializableType(nullable);
+                return IsSerializableType(nullable, false);
 
             return type.IsPrimitive ||
                    type.IsEnum ||
@@ -124,6 +131,23 @@ namespace QuietNoize.SaveKit.Serialization
                    type.IsSerializable ||
                    (type.IsValueType && type.Namespace == "UnityEngine");
         }
+
+        private static bool IsSerializableElement(Type elementType, bool allowAssetReferences)
+        {
+            if (allowAssetReferences && IsSupportedUnityObjectType(elementType))
+                return true;
+
+            return IsSerializableType(elementType, false);
+        }
+
+        private static bool IsSupportedUnityObjectType(Type type) =>
+            IsAssetType(type) || IsComponentType(type);
+
+        private static bool IsAssetType(Type type) =>
+            typeof(ScriptableObject).IsAssignableFrom(type);
+
+        private static bool IsComponentType(Type type) =>
+            typeof(Component).IsAssignableFrom(type);
 
         internal MemberSerializer ToSerializer()
         {

@@ -9,8 +9,9 @@
 > A save system for Unity that stores the state of your scenes: which objects exist, which were destroyed, their active/enabled states, and the values of the components you choose. Everything is configured in the Inspector, with no save-data classes to write.
 
 - Scene state is saved and restored automatically on scene transitions
-- Per-component, per-field selection of what gets saved (including multiple components of the same type)
-- Destroyed and runtime-spawned objects are tracked
+- Per-component, per-field selection of what gets saved (including multiple components of the same type and components on child objects)
+- Saves references to assets (`ScriptableObject`, prefabs, materials, etc.) via `AssetRefRegistry`, as well as scene `GameObject` and `Component` references
+- Destroyed and runtime-spawned objects are tracked without requiring `Assets/Resources`
 - Per-component `On Pre Load` / `On Post Load` UnityEvents and script callbacks
 - Custom serializer definitions for components that need special handling
 - Async API with progress callbacks, optional GZip compression, custom save metadata, save browsing, and version/identifier checks
@@ -20,7 +21,7 @@
 **Package Manager → `+` → Add package from git URL:**
 
 ```
-[https://github.com/QuietNoize/SaveKit.git?path=/com.quietnoize.savekit](https://github.com/QuietNoize/SaveKit.git?path=/com.quietnoize.savekit)
+https://github.com/QuietNoize/SaveKit.git?path=/com.quietnoize.savekit
 ```
 
 Or add to `Packages/manifest.json`:
@@ -28,7 +29,7 @@ Or add to `Packages/manifest.json`:
 ```json
 {
   "dependencies": {
-    "com.quietnoize.savekit": "[https://github.com/QuietNoize/SaveKit.git?path=/com.quietnoize.savekit](https://github.com/QuietNoize/SaveKit.git?path=/com.quietnoize.savekit)"
+    "com.quietnoize.savekit": "https://github.com/QuietNoize/SaveKit.git?path=/com.quietnoize.savekit"
   }
 }
 ```
@@ -41,19 +42,38 @@ For every object whose state you want to save:
 
 1. Add **SaveKit → GameObject Save Handler**.
 2. Under **General Settings**, add an **Identifier** (click **+** next to *Identifier*, or add the component manually):
-  - **Guid Identifier**: globally unique, the default choice for scene objects.
-  - **String Identifier**: based on the object name (`Chest`, `Chest (1)`, …).
+   - **Guid Identifier**: globally unique, the default choice for scene objects.
+   - **String Identifier**: based on the object name (`Chest`, `Chest (1)`, …).
 3. *(Optional)* Set **Load Order**. Objects are processed in ascending order, so lower values go first.
 4. Under **Components to Save**, click **+ Add Component** and tick the members you want to persist (use the search bar or **All** / **None** buttons to filter and toggle fields).
-  - `Transform` is supported out of the box, and any `MonoBehaviour` works automatically.
-  - Multiple components of the same type on a single `GameObject` are supported and tracked by local number (`#0`, `#1`, …).
-  - `GameObject.activeSelf` and component `enabled` state (`Behaviour`, `Renderer`, `Collider`) are saved and restored automatically.
+   - `Transform` is supported out of the box, and any `MonoBehaviour` works automatically.
+   - Multiple components of the same type on a single `GameObject` are supported and tracked by local number (`#0`, `#1`, …).
+   - `GameObject.activeSelf` and component `enabled` state (`Behaviour`, `Renderer`, `Collider`) are saved and restored automatically.
 
-### Objects spawned at runtime
+### Child objects
 
-To recreate an object after loading (or after it was in another scene), assign its **Prefab** under **Prefab Settings**. The prefab **must be located inside an `Assets/Resources` folder**; its `Resources` path is filled in automatically.
+Nested `GameObjectSaveHandler` components on child objects are ignored—track child components on the parent `GameObjectSaveHandler` instead:
+
+- Adding a child object's component to the parent handler automatically attaches a **`ChildIdentifier`** with a unique number to that child and displays an **Owner** field on the component card (click it to ping the child in the Hierarchy).
+- `ChildIdentifier` and `IdentifierBase` (`GuidIdentifier` / `StringIdentifier`) cannot coexist on the same `GameObject`.
+
+### Objects spawned at runtime & Asset Reference Registry
+
+To recreate an object after loading (or after it was spawned in another scene), assign its **Prefab** under **Prefab Settings** on `GameObjectSaveHandler`. Prefabs can live anywhere in `Assets/`—they no longer need to be placed in `Assets/Resources`.
+
+SaveKit automatically maintains an **`AssetRefRegistry`** asset at `Assets/Preloaded Assets/SaveKit/AssetRefRegistry.asset` and adds it to **Player Settings → Preloaded Assets**:
+
+- In the `AssetRefRegistry` Inspector, choose which asset categories (`Serialized Asset Types`, defaulting to `Prefabs` and `ScriptableObjects`) should be indexed for asset reference serialization.
+- Use the **Rebuild** button in the `AssetRefRegistry` Inspector (or **Tools → SaveKit → Rebuild Asset Registry**) to force a full rescan at any time.
 
 For singleton prefabs (such as a **Player**), enable **`Unique Instance`** on the **`Guid Identifier`** so all spawned instances share the same persistent ID across scenes and reloads.
+
+### Saving object and component references
+
+Fields (and arrays/`List<T>` collections) referencing `UnityEngine.Object` are resolved automatically:
+
+- **Assets** (`ScriptableObject` and any types enabled in `AssetRefRegistry`) are saved by their `AssetRefRegistry` key.
+- **Scene `GameObject` and `Component` references** are saved by the target's `IdentifierBase` ID (or parent `IdentifierBase` + `ChildIdentifier` number for tracked child objects) and component index. Make sure any referenced scene object has an `IdentifierBase` or `ChildIdentifier` attached.
 
 ## Usage
 
@@ -295,7 +315,7 @@ The definition is discovered automatically—nothing needs to be registered. Pro
 
 ## Notes
 
-- **What can be saved:** primitives, strings, enums, `UnityEngine` value types (`Vector3`, `Quaternion`, `Color`, …), `[Serializable]` structs and classes, `[SerializeReference]` fields, plus arrays and generic collections (`List<T>`, `Stack<T>`, …) of them. Dictionaries and `UnityEngine.Object` references are not supported.
+- **What can be saved:** primitives, strings, enums, `UnityEngine` value types (`Vector3`, `Quaternion`, `Color`, …), `[Serializable]` structs and classes, `[SerializeReference]` fields, `UnityEngine.Object` references (registered assets via `AssetRefRegistry` and scene `GameObject`/`Component` references with `IdentifierBase` or `ChildIdentifier`), plus arrays and generic collections (`List<T>`, `Stack<T>`, …) of them. Dictionaries are not supported.
 - Scalar values are written to the save file only if they **changed since `Awake`**; non-null collections are always serialized.
 - Saves are compact UTF-8 JSON (default and empty fields are omitted to reduce file size, and GZip compression is available via `compress: true`) with atomic writes and `.bak` backups; compressed and uncompressed files are detected automatically on load.
 - Saved types are stored by assembly-qualified name. Renaming or moving a saved component class will break existing saves.

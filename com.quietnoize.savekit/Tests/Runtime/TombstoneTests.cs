@@ -90,7 +90,7 @@ namespace QuietNoize.SaveKit.Tests
             Assert.IsFalse(snapshot.IsEnabled);
             Assert.AreEqual(4, snapshot.Order);
             Assert.That(snapshot.Name, Is.Null.Or.Empty);
-            Assert.That(snapshot.PrefabPath, Is.Null.Or.Empty);
+            Assert.That(snapshot.PrefabGuid, Is.Null.Or.Empty);
             Assert.That(snapshot.ComponentSnapshots, Is.Null.Or.Empty);
         }
 

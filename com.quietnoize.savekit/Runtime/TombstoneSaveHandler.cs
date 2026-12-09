@@ -1,13 +1,18 @@
-namespace QuietNoize.SaveKit.Internal
+namespace QuietNoize.SaveKit
 {
     using UnityEngine;
     using UnityEngine.SceneManagement;
     using System;
+    using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Internal.Data;
 
+    /// <summary>
+    /// Represents a lightweight marker for a destroyed GameObject so its destroyed state
+    /// continues to be tracked across subsequent saves and scene loads.
+    /// </summary>
     [AddComponentMenu(""), DisallowMultipleComponent]
-    internal sealed class TombstoneSaveHandler : SaveHandlerBase
+    public sealed class TombstoneSaveHandler : SaveHandlerBase
     {
         [SerializeField] private IdentifierBase m_identifier;
         [SerializeField] private int m_order;
@@ -16,7 +21,7 @@ namespace QuietNoize.SaveKit.Internal
 
         void Awake()
         {
-            //gameObject.hideFlags = HideFlags.NotEditable | HideFlags.HideInHierarchy;
+            gameObject.hideFlags = HideFlags.NotEditable | HideFlags.HideInHierarchy;
         }
 
         internal override bool TryGetSnapshot(out GameObjectSnapshot snapshot)
@@ -51,15 +56,16 @@ namespace QuietNoize.SaveKit.Internal
             {
                 var targetScene = SceneManager.GetSceneByName(sceneName);
 
-                if (targetScene.IsValid() && targetScene.isLoaded && tombstoneObject.scene != targetScene)
-                {
-                    SceneManager.MoveGameObjectToScene(tombstoneObject, targetScene);
-                }
-                else
+                if (!targetScene.IsValid() || !targetScene.isLoaded)
                 {
                     Debug.LogWarning(
-                        $"[{nameof(TombstoneSaveHandler)}] Failed to move '{tombstoneObject.name}' to scene '{sceneName}' (IsValid={targetScene.IsValid()}, isLoaded={targetScene.isLoaded})."
+                        $"[{nameof(TombstoneSaveHandler)}] " +
+                        $"Target scene '{sceneName}' is invalid or not loaded."
                     );
+                }
+                else if (tombstoneObject.scene != targetScene)
+                {
+                    SceneManager.MoveGameObjectToScene(tombstoneObject, targetScene);
                 }
             }
 

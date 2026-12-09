@@ -1,5 +1,6 @@
 namespace QuietNoize.SaveKit.Editor.Serialization
 {
+    using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Serialization;
 
     using System;
@@ -38,6 +39,8 @@ namespace QuietNoize.SaveKit.Editor.Serialization
         private static GUIStyle s_typeLabelStyle;
         private static GUIStyle s_localNumberStyle;
 
+        private static string s_cachedIdentifierList;
+
         #region Property Height
 
         public override float GetPropertyHeight(
@@ -48,6 +51,9 @@ namespace QuietNoize.SaveKit.Editor.Serialization
 
             // Card margin + padding + header.
             float height = CardMargin * 2f + Padding + lineHeight;
+
+            if (HasOwner(property))
+                height += lineHeight + RowSpacing;
 
             if (GetComponent(property) == null)
             {
@@ -123,6 +129,17 @@ namespace QuietNoize.SaveKit.Editor.Serialization
             );
 
             content.y += lineHeight;
+
+            // Компонент дочернего объекта: строка с владельцем под заголовком
+            if (HasOwner(property))
+            {
+                DrawOwnerRow(
+                    new Rect(content.x, content.y, content.width, lineHeight),
+                    property
+                );
+
+                content.y += lineHeight + RowSpacing;
+            }
 
             if (component == null)
             {
@@ -389,6 +406,7 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                 if (iterator.name == "m_component" ||
                     iterator.name == "m_members" ||
                     iterator.name == "m_localNumber" ||
+                    iterator.name == "m_ownerChildNumber" ||
                     iterator.name == "m_onPreLoad" ||
                     iterator.name == "m_onPostLoad")
                 {
@@ -416,7 +434,6 @@ namespace QuietNoize.SaveKit.Editor.Serialization
             if (membersProperty == null || !membersProperty.isArray)
                 return lineHeight;
 
-            // Header row (foldout + filter + buttons).
             float height = lineHeight;
 
             if (s_collapsedMembers.Contains(GetKey(definitionProperty)))
@@ -424,14 +441,42 @@ namespace QuietNoize.SaveKit.Editor.Serialization
 
             height += Spacing;
 
-            int visibleCount = GetVisibleMemberCount(
-                membersProperty,
-                GetFilter(definitionProperty)
-            );
+            string filter = GetFilter(definitionProperty);
+            bool anyShown = false;
 
-            height += visibleCount == 0
-                ? lineHeight
-                : visibleCount * (lineHeight + RowSpacing) - RowSpacing;
+            for (int i = 0; i < membersProperty.arraySize; i++)
+            {
+                SerializedProperty member = membersProperty.GetArrayElementAtIndex(i);
+                SerializedProperty nameProperty = member.FindPropertyRelative("m_name");
+                SerializedProperty typeProperty = member.FindPropertyRelative("m_memberType");
+                SerializedProperty selectedProperty = member.FindPropertyRelative("m_isSelected");
+
+                if (nameProperty == null || typeProperty == null || selectedProperty == null)
+                    continue;
+
+                Type memberType = GetCachedType(typeProperty.stringValue);
+
+                if (!MatchesFilter(nameProperty.stringValue, memberType, filter))
+                    continue;
+
+                if (anyShown)
+                    height += RowSpacing;
+
+                anyShown = true;
+                height += lineHeight;
+
+                if (ShouldShowComponentWarning(selectedProperty, memberType))
+                {
+                    string message = BuildComponentWarningMessage(
+                        nameProperty.stringValue,
+                        memberType
+                    );
+                    height += RowSpacing + GetComponentWarningHeight(message);
+                }
+            }
+
+            if (!anyShown)
+                height += lineHeight;
 
             return height;
         }
@@ -603,6 +648,28 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                 );
 
                 position.y += lineHeight;
+
+                if (ShouldShowComponentWarning(selectedProperty, memberType))
+                {
+                    position.y += RowSpacing;
+
+                    string message = BuildComponentWarningMessage(
+                        nameProperty.stringValue,
+                        memberType
+                    );
+                    float warningHeight = Mathf.Max(
+                        HelpBoxHeight,
+                        EditorStyles.helpBox.CalcHeight(new GUIContent(message), position.width)
+                    );
+
+                    EditorGUI.HelpBox(
+                        new Rect(position.x, position.y, position.width, warningHeight),
+                        message,
+                        MessageType.Warning
+                    );
+
+                    position.y += warningHeight;
+                }
             }
 
             if (!anyShown)
@@ -693,6 +760,55 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                 if (selectedProperty != null)
                     selectedProperty.boolValue = selected;
             }
+        }
+
+        private static bool ShouldShowComponentWarning(
+            SerializedProperty selectedProperty,
+            Type memberType)
+        {
+            return selectedProperty.boolValue &&
+                   memberType != null &&
+                   typeof(Component).IsAssignableFrom(memberType);
+        }
+
+        private static string GetAllowedIdentifierNames()
+        {
+            if (s_cachedIdentifierList != null)
+                return s_cachedIdentifierList;
+
+            List<string> names = TypeCache.GetTypesDerivedFrom<IdentifierBase>()
+                .Where(t => !t.IsAbstract)
+                .Select(t => t.Name)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList();
+
+            names.Add(nameof(ChildIdentifier));
+
+            s_cachedIdentifierList = string.Join(", ", names);
+            return s_cachedIdentifierList;
+        }
+
+        private static string BuildComponentWarningMessage(
+            string memberName,
+            Type memberType)
+        {
+            string displayName = ObjectNames.NicifyVariableName(memberName);
+            string typeName = GetFriendlyTypeName(memberType);
+
+            return $"'{displayName}' ({typeName}) is a Component field. " +
+                   $"To save this reference, ensure the target GameObject has one of: " +
+                   $"{GetAllowedIdentifierNames()}.";
+        }
+
+        private static float GetComponentWarningHeight(string message)
+        {
+            float estimatedWidth = Mathf.Max(120f, EditorGUIUtility.currentViewWidth - 48f);
+            float textHeight = EditorStyles.helpBox.CalcHeight(
+                new GUIContent(message),
+                estimatedWidth
+            );
+
+            return Mathf.Max(HelpBoxHeight, textHeight);
         }
 
         private static void GetSelectionCounts(
@@ -1056,6 +1172,77 @@ namespace QuietNoize.SaveKit.Editor.Serialization
         #endregion
 
         #region Utilities
+
+        private static bool HasOwner(SerializedProperty definitionProperty)
+        {
+            SerializedProperty ownerProperty =
+                definitionProperty.FindPropertyRelative("m_ownerChildNumber");
+
+            return ownerProperty != null && ownerProperty.intValue >= 0;
+        }
+
+        private static GameObject FindOwner(
+            SerializedProperty definitionProperty,
+            int number)
+        {
+            if (definitionProperty.serializedObject.targetObject
+                is not GameObjectSaveHandler handler)
+            {
+                return null;
+            }
+
+            foreach (ChildIdentifier id in
+                handler.GetComponentsInChildren<ChildIdentifier>(true))
+            {
+                if (id.Number == number)
+                    return id.gameObject;
+            }
+
+            return null;
+        }
+
+        // Выглядит как неактивное поле объекта; клик подсвечивает объект в иерархии
+        private static void DrawOwnerRow(
+            Rect position,
+            SerializedProperty definitionProperty)
+        {
+            int number = definitionProperty
+                .FindPropertyRelative("m_ownerChildNumber").intValue;
+
+            GameObject owner = FindOwner(definitionProperty, number);
+
+            GUIContent label = new GUIContent(
+                owner != null ? "Owner" : $"Owner (missing #{number})",
+                "Child object that holds this component. " +
+                "Click to highlight it in the Hierarchy."
+            );
+
+            using (new EditorGUI.DisabledScope(true))
+            {
+                EditorGUI.ObjectField(
+                    position,
+                    label,
+                    owner,
+                    typeof(GameObject),
+                    true
+                );
+            }
+
+            if (owner == null)
+                return;
+
+            // Неактивное поле не реагирует на клики, поэтому поверх него
+            // кладём невидимую кнопку на область значения
+            Rect valueRect = new Rect(
+                position.x + EditorGUIUtility.labelWidth,
+                position.y,
+                Mathf.Max(0f, position.width - EditorGUIUtility.labelWidth),
+                position.height
+            );
+
+            if (GUI.Button(valueRect, GUIContent.none, GUIStyle.none))
+                EditorGUIUtility.PingObject(owner);
+        }
 
         private static Component GetComponent(
             SerializedProperty property)

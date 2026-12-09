@@ -306,7 +306,8 @@ namespace QuietNoize.SaveKit.Tests
                 "Gone.Namespace.GoneComponent, GoneAssembly",
                 0u,
                 true,
-                new MemberSnapshotBase[0]
+                new MemberSnapshotBase[0],
+                -1
             );
 
             LogAssert.Expect(LogType.Warning, new Regex("could not be found"));
@@ -327,7 +328,8 @@ namespace QuietNoize.SaveKit.Tests
                 typeof(SaveKitTestBehaviour).AssemblyQualifiedName,
                 9u,
                 true,
-                new MemberSnapshotBase[0]
+                new MemberSnapshotBase[0],
+                -1
             );
 
             LogAssert.Expect(LogType.Warning, new Regex("not registered for saving"));
@@ -350,7 +352,7 @@ namespace QuietNoize.SaveKit.Tests
             };
 
             var snapshot = new ComponentSnapshot(
-                typeof(SaveKitTestBehaviour).AssemblyQualifiedName, 0u, true, members);
+                typeof(SaveKitTestBehaviour).AssemblyQualifiedName, 0u, true, members, -1);
 
             // A snapshot member with no matching serializer (for example the field was
             // deselected or renamed) is skipped, and the remaining members are still applied.

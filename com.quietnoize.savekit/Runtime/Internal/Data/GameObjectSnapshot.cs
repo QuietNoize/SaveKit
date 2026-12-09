@@ -13,7 +13,7 @@ namespace QuietNoize.SaveKit.Internal.Data
         [SerializeField] private string m_id;
         [SerializeField] private bool m_isDestroyed;
         [SerializeField] private bool m_isEnabled;
-        [SerializeField] private string m_prefabPath;
+        [SerializeField] private string m_prefabGuid;
         [SerializeField] private int m_order;
         [SerializeField] private ComponentSnapshot[] m_componentSnapshots;
 
@@ -38,9 +38,9 @@ namespace QuietNoize.SaveKit.Internal.Data
         internal bool IsEnabled => m_isEnabled;
 
         /// <summary>
-        /// Gets the asset path of the GameObject's source prefab.
+        /// Gets the key of the GameObject's source prefab in the asset reference registry.
         /// </summary>
-        internal string PrefabPath => m_prefabPath;
+        internal string PrefabGuid => m_prefabGuid;
 
         /// <summary>
         /// Gets the priority used to determine the order of saving and loading.
@@ -59,7 +59,7 @@ namespace QuietNoize.SaveKit.Internal.Data
         /// <param name="id">The unique identifier of the GameObject.</param>
         /// <param name="isDestroyed">Indicates whether the GameObject has been destroyed.</param>
         /// <param name="isEnabled">Indicates whether the GameObject is enabled.</param>
-        /// <param name="prefabPath">The asset path of the source prefab.</param>
+        /// <param name="prefabGuid">The key of the source prefab in the asset reference registry.</param>
         /// <param name="order">The order of saving and loading.</param>
         /// <param name="componentSnapshots">The snapshots of the GameObject's components.</param>
         internal GameObjectSnapshot(
@@ -67,7 +67,7 @@ namespace QuietNoize.SaveKit.Internal.Data
             string id,
             bool isDestroyed,
             bool isEnabled,
-            string prefabPath,
+            string prefabGuid,
             int order,
             ComponentSnapshot[] componentSnapshots)
         {
@@ -75,7 +75,7 @@ namespace QuietNoize.SaveKit.Internal.Data
             m_id = id;
             m_isDestroyed = isDestroyed;
             m_isEnabled = isEnabled;
-            m_prefabPath = prefabPath;
+            m_prefabGuid = prefabGuid;
             m_order = order;
             m_componentSnapshots = componentSnapshots;
         }

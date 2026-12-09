@@ -4,6 +4,7 @@ namespace QuietNoize.SaveKit
     using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.IO;
+    using QuietNoize.SaveKit.Internal.ReferenceManagement;
     using QuietNoize.SaveKit.Internal.Serialization;
     using System;
     using System.Collections;
@@ -956,8 +957,8 @@ namespace QuietNoize.SaveKit
         #region Scene Load Operations
 
         private static IEnumerator LoadSceneStateAsyncRoutine(
-    string sceneName,
-    Action<float> reportProgress)
+            string sceneName,
+            Action<float> reportProgress)
         {
             Log($"Loading scene state '{sceneName}'.");
 
@@ -1122,36 +1123,38 @@ namespace QuietNoize.SaveKit
 
             reportProgress(0.32f);
 
-            // Stage 4: Instantiate missing GameObjects (32–52%).
+            // Stage 4: Instantiate missing GameObjects sequentially (32–52%).
 
             int totalObjectsToCreate = objectSnapshotsToCreateObjects.Count;
             int createdObjects = 0;
+
+            var assetRefRegistry = AssetRefRegistryProvider.Registry;
 
             foreach (var snapshot in objectSnapshotsToCreateObjects)
             {
                 try
                 {
-                    if (string.IsNullOrWhiteSpace(snapshot.PrefabPath))
+                    if (string.IsNullOrWhiteSpace(snapshot.PrefabGuid))
                     {
                         throw new InvalidOperationException(
                             $"Unable to restore GameObject '{snapshot.Name}' (ID: {snapshot.Id}). " +
-                            "Prefab path is null or empty."
+                            "Prefab GUID is null or empty."
                         );
                     }
 
-                    var prefab = Resources.Load<GameObject>(snapshot.PrefabPath);
-
-                    if (prefab == null)
+                    if (assetRefRegistry == null
+                        || !assetRefRegistry.TryGetValue(snapshot.PrefabGuid, out var asset)
+                        || asset is not GameObject prefab)
                     {
                         throw new InvalidOperationException(
                             $"Unable to restore GameObject '{snapshot.Name}' (ID: {snapshot.Id}). " +
-                            $"Prefab was not found at path '{snapshot.PrefabPath}'."
+                            $"Prefab was not found in the registry with GUID '{snapshot.PrefabGuid}'."
                         );
                     }
 
                     Log(
                         $"Instantiating GameObject '{snapshot.Name}' " +
-                        $"(ID: {snapshot.Id}, Prefab: '{snapshot.PrefabPath}')."
+                        $"(ID: {snapshot.Id}, Prefab: '{prefab.name}')."
                     );
 
                     var handlerObject = GameObject.Instantiate(prefab);
@@ -1201,6 +1204,8 @@ namespace QuietNoize.SaveKit
                         0.32f + 0.2f * createdObjects / Mathf.Max(1, totalObjectsToCreate)
                     );
                 }
+
+                yield return null;
             }
 
             reportProgress(0.52f);

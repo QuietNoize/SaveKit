@@ -85,7 +85,8 @@ namespace QuietNoize.SaveKit.Tests
                 typeof(SaveKitTestBehaviour).AssemblyQualifiedName,
                 2u,
                 false,
-                members
+                members,
+                -1
             );
 
             var alive = new GameObjectSnapshot(
@@ -131,7 +132,7 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual("chest-1", chest.Id);
             Assert.IsFalse(chest.IsDestroyed);
             Assert.IsTrue(chest.IsEnabled);
-            Assert.AreEqual("Prefabs/Chest", chest.PrefabPath);
+            Assert.AreEqual("Prefabs/Chest", chest.PrefabGuid);
             Assert.AreEqual(3, chest.Order);
             Assert.AreEqual(1, chest.ComponentSnapshots.Length);
 

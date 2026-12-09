@@ -16,6 +16,10 @@ namespace QuietNoize.SaveKit.Identification
     [ExecuteAlways, DisallowMultipleComponent]
     public abstract class IdentifierBase : MonoBehaviour
     {
+#if UNITY_EDITOR
+        private bool m_pendingRemoval;
+#endif
+
         protected static readonly Dictionary<string, IdentifierBase> s_pool = new();
 
         public abstract string Id { get; }
@@ -24,6 +28,32 @@ namespace QuietNoize.SaveKit.Identification
 
         protected virtual void Awake()
         {
+            if (GetComponent<ChildIdentifier>() != null)
+            {
+                Debug.LogError(
+                    $"[{GetType().Name}] Cannot coexist with {nameof(ChildIdentifier)} on '{gameObject.name}'.",
+                    gameObject
+                );
+
+                if (Application.isPlaying)
+                {
+                    Destroy(this);
+                }
+#if UNITY_EDITOR
+                else if (!EditorUtility.IsPersistent(this))
+                {
+                    EditorApplication.delayCall += () =>
+                    {
+                        if (this == null || m_pendingRemoval)
+                            return;
+
+                        DestroyImmediate(this);
+                    };
+                }
+#endif
+                return;
+            }
+
             Register();
         }
 
@@ -87,8 +117,40 @@ namespace QuietNoize.SaveKit.Identification
 
         protected virtual void OnValidate()
         {
+            if (GetComponent<ChildIdentifier>() != null)
+                return;
+
             Unregister();
             Register();
+        }
+        protected virtual void Reset()
+        {
+            if (GetComponent<ChildIdentifier>() == null)
+                return;
+
+            m_pendingRemoval = true;
+
+            GameObject target = gameObject;
+            string typeName = GetType().Name;
+
+            Debug.LogError(
+                $"[{typeName}] Cannot add {typeName} to '{target.name}' because it already has a {nameof(ChildIdentifier)}.",
+                target
+            );
+
+            EditorApplication.delayCall += () =>
+            {
+                if (this == null)
+                    return;
+
+                Undo.DestroyObjectImmediate(this);
+
+                EditorUtility.DisplayDialog(
+                    "Incompatible Component",
+                    $"Cannot add {typeName} to '{target.name}' because it already has a {nameof(ChildIdentifier)}.",
+                    "OK"
+                );
+            };
         }
 #endif
 

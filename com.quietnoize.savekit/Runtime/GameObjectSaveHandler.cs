@@ -1,10 +1,11 @@
 namespace QuietNoize.SaveKit
 {
+    using QuietNoize.SaveKit.Serialization;
     using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.Serialization;
-    using QuietNoize.SaveKit.Serialization;
+    using QuietNoize.SaveKit.Internal.ReferenceManagement;
     using System;
     using System.Collections.Generic;
     using System.Linq;
@@ -22,22 +23,33 @@ namespace QuietNoize.SaveKit
     public sealed class GameObjectSaveHandler : SaveHandlerBase
     {
         [SerializeField] private IdentifierBase m_identifier;
-        [SerializeField] private string m_prefabPath;
+        [SerializeField] private string m_prefabGuid;
         [SerializeField] private int m_order = 0;
         [SerializeReference] private List<ComponentSerializerDefinition> m_componentDefinitions = new();
 
         private List<ComponentSerializer> m_componentsToSave = new();
 
-#if UNITY_EDITOR
-        private const int ChildOrderStep = 1000;
-#endif
-
         internal override int Order => m_order;
+
+        internal bool IsNested =>
+            transform.parent != null &&
+            transform.parent.GetComponentInParent<GameObjectSaveHandler>(true) != null;
 
         #region Unity Lifecycle
 
         void Awake()
         {
+            if (IsNested)
+            {
+                Debug.LogWarning(
+                    $"[{nameof(GameObjectSaveHandler)}] '{name}' is nested inside another " +
+                    "GameObject Save Handler and will be ignored. " +
+                    "Track its components on the parent handler instead.",
+                    this);
+
+                return;
+            }
+
             SetupIdentifier();
             CreateComponentSerializers();
 
@@ -95,6 +107,9 @@ namespace QuietNoize.SaveKit
         {
             snapshot = default;
 
+            if (IsNested)
+                return false;
+
             if (m_identifier == null)
             {
                 Debug.LogError(
@@ -117,7 +132,7 @@ namespace QuietNoize.SaveKit
                 m_identifier.Id,
                 false,
                 gameObject.activeSelf,
-                m_prefabPath,
+                m_prefabGuid,
                 m_order,
                 componentSnapshots.ToArray()
             );
@@ -127,6 +142,9 @@ namespace QuietNoize.SaveKit
 
         internal void ApplyComponentSnapshots(ComponentSnapshot[] snapshots)
         {
+            if (IsNested)
+                return;
+
             if (snapshots == null || snapshots.Length == 0)
             {
                 Debug.LogWarning(
@@ -154,11 +172,10 @@ namespace QuietNoize.SaveKit
                     continue;
                 }
 
-                var componentSerializer = m_componentsToSave
-                    .FirstOrDefault(s =>
-                        s.ComponentType == componentType &&
-                        s.LocalNumber == localNumber
-                    );
+                var componentSerializer = m_componentsToSave.FirstOrDefault(s =>
+                    s.ComponentType == componentType &&
+                    s.LocalNumber == localNumber &&
+                    s.OwnerChildNumber == snapshot.OwnerChildNumber);
 
                 if (componentSerializer == null)
                 {
@@ -171,14 +188,19 @@ namespace QuietNoize.SaveKit
                     continue;
                 }
 
-                Component component = gameObject
+                GameObject owner = ResolveOwner(snapshot.OwnerChildNumber);
+
+                if (owner == null)
+                {
+                    Debug.LogWarning(
+                        $"[{nameof(GameObjectSaveHandler)}] Child with number " +
+                        $"{snapshot.OwnerChildNumber} was not found.", gameObject);
+                    continue;
+                }
+
+                Component component = owner
                     .GetComponents(componentType)
                     .FirstOrDefault(c => !assignedComponents.Contains(c));
-
-                if (component == null)
-                {
-                    component = gameObject.AddComponent(componentType);
-                }
 
                 assignedComponents.Add(component);
                 componentSerializer.OverrideComponent(component);
@@ -203,6 +225,9 @@ namespace QuietNoize.SaveKit
 
         private void CreateTombstone()
         {
+            if (IsNested)
+                return;
+
             if (m_identifier == null)
             {
                 Debug.LogError(
@@ -226,6 +251,20 @@ namespace QuietNoize.SaveKit
                 sceneName);
         }
 
+        private GameObject ResolveOwner(int ownerChildNumber)
+        {
+            if (ownerChildNumber < 0)
+                return gameObject;
+
+            foreach (var id in GetComponentsInChildren<ChildIdentifier>(true))
+            {
+                if (id.Number == (uint)ownerChildNumber)
+                    return id.gameObject;
+            }
+
+            return null;
+        }
+
         #endregion
 
         #region Editor
@@ -234,18 +273,20 @@ namespace QuietNoize.SaveKit
         void OnValidate()
         {
             SetupIdentifier();
-            UpdatePrefabPath();
+            UpdatePrefabGuid();
         }
 
         void Reset()
         {
             SetupIdentifier();
-            UpdatePrefabPath();
-            UpdateChildLoadOrder();
+            UpdatePrefabGuid();
         }
 
-        private void UpdatePrefabPath()
+        private void UpdatePrefabGuid()
         {
+            if (IsNested)
+                return;
+
             string assetPath = null;
 
             var prefabStage = PrefabStageUtility.GetPrefabStage(gameObject);
@@ -262,60 +303,23 @@ namespace QuietNoize.SaveKit
             if (string.IsNullOrEmpty(assetPath))
                 return;
 
-            const string resourcesFolder = "/Resources/";
+            GameObject prefabAsset =
+                AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
 
-            int resourcesIndex = assetPath.LastIndexOf(
-                resourcesFolder,
-                StringComparison.OrdinalIgnoreCase
-            );
-
-            if (resourcesIndex < 0)
+            if (prefabAsset == null)
                 return;
 
-            m_prefabPath = assetPath.Substring(
-                resourcesIndex + resourcesFolder.Length
-            );
+            AssetRefRegistry registry = AssetRefRegistryProvider.Registry;
 
-            m_prefabPath = System.IO.Path.ChangeExtension(m_prefabPath, null);
-        }
-
-        private void UpdateChildLoadOrder()
-        {
-            if (string.IsNullOrEmpty(m_prefabPath))
+            if (registry == null)
                 return;
 
-            int depth = GetHierarchyDepth(transform, out Transform mainParent);
+            string guid = registry.GetOrAddKey(prefabAsset);
 
-            int baseOrder = 0;
-            if (mainParent != null &&
-                mainParent.TryGetComponent<GameObjectSaveHandler>(out var rootHandler))
-            {
-                baseOrder = rootHandler.Order;
-            }
+            if (string.IsNullOrEmpty(guid) || m_prefabGuid == guid)
+                return;
 
-            int calculatedOrder = baseOrder + depth * ChildOrderStep;
-
-            if (m_order != calculatedOrder)
-            {
-                m_order = calculatedOrder;
-                EditorUtility.SetDirty(this);
-            }
-        }
-
-        private static int GetHierarchyDepth(Transform target, out Transform mainParent)
-        {
-            int depth = 0;
-            mainParent = null;
-
-            Transform current = target.parent;
-            while (current != null)
-            {
-                mainParent = current;
-                depth++;
-                current = current.parent;
-            }
-
-            return depth;
+            m_prefabGuid = guid;
         }
 #endif
 

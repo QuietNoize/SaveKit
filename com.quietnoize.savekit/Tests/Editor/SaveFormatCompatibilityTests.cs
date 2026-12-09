@@ -27,7 +27,7 @@ namespace QuietNoize.SaveKit.Tests
                         'm_id': 'Chest',
                         'm_isDestroyed': false,
                         'm_isEnabled': true,
-                        'm_prefabPath': 'Prefabs/Chest',
+                        'm_PrefabGuid': 'Prefabs/Chest',
                         'm_order': 3,
                         'm_componentSnapshots': []
                     },
@@ -36,7 +36,7 @@ namespace QuietNoize.SaveKit.Tests
                         'm_id': 'Door',
                         'm_isDestroyed': true,
                         'm_isEnabled': false,
-                        'm_prefabPath': '',
+                        'm_PrefabGuid': '',
                         'm_order': 0,
                         'm_componentSnapshots': []
                     }
@@ -74,7 +74,7 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual("Chest", chest.Id);
             Assert.IsFalse(chest.IsDestroyed);
             Assert.IsTrue(chest.IsEnabled);
-            Assert.AreEqual("Prefabs/Chest", chest.PrefabPath);
+            Assert.AreEqual("Prefabs/Chest", chest.PrefabGuid);
             Assert.AreEqual(3, chest.Order);
 
             GameObjectSnapshot door = scene.GameObjectSnapshots[1];
@@ -146,7 +146,7 @@ namespace QuietNoize.SaveKit.Tests
         [Test]
         public void Save_MissingNewerFields_FallsBackToDefaults()
         {
-            // A save written before m_order and m_prefabPath existed must still load.
+            // A save written before m_order and m_PrefabGuid existed must still load.
             string json = Json(@"{
                 'm_activeScenes': ['Level1'],
                 'm_sceneSnapshots': [{
@@ -166,7 +166,7 @@ namespace QuietNoize.SaveKit.Tests
 
             Assert.AreEqual("Old", old.Id);
             Assert.AreEqual(0, old.Order);
-            Assert.That(old.PrefabPath, Is.Null.Or.Empty);
+            Assert.That(old.PrefabGuid, Is.Null.Or.Empty);
         }
     }
 }

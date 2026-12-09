@@ -3,10 +3,10 @@ namespace QuietNoize.SaveKit.Editor
     using QuietNoize.SaveKit.Serialization;
     using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Editor.Serialization;
+    using QuietNoize.SaveKit.Internal.ReferenceManagement;
 
     using System;
     using System.Collections.Generic;
-    using System.IO;
 
     using UnityEditor;
     using UnityEngine;
@@ -22,7 +22,7 @@ namespace QuietNoize.SaveKit.Editor
 
         private SerializedProperty m_identifier;
         private SerializedProperty m_componentDefinitions;
-        private SerializedProperty m_prefabPath;
+        private SerializedProperty m_prefabGuid;
         private SerializedProperty m_order;
 
         #region Unity Events
@@ -34,7 +34,7 @@ namespace QuietNoize.SaveKit.Editor
             m_componentDefinitions =
                 serializedObject.FindProperty("m_componentDefinitions");
 
-            m_prefabPath = serializedObject.FindProperty("m_prefabPath");
+            m_prefabGuid = serializedObject.FindProperty("m_prefabGuid");
             m_order = serializedObject.FindProperty("m_order");
 
             RefreshComponentDefinitions();
@@ -49,13 +49,17 @@ namespace QuietNoize.SaveKit.Editor
 
             serializedObject.Update();
 
+            if ((target as GameObjectSaveHandler).IsNested)
+            {
+                DrawNestedNotice();
+                return;
+            }
+
             ComponentSerializerDefinitionEditorUtility
                 .EnsureUniqueLocalNumbers(m_componentDefinitions);
 
             DrawGeneralSettings();
-
             DrawPrefabSettings();
-
             DrawComponentDefinitions();
 
             serializedObject.ApplyModifiedProperties();
@@ -173,10 +177,10 @@ namespace QuietNoize.SaveKit.Editor
 
             EditorGUILayout.BeginVertical(m_sectionStyle);
 
-            if (m_prefabPath == null)
+            if (m_prefabGuid == null)
             {
                 EditorGUILayout.HelpBox(
-                    "Prefab path property was not found.",
+                    "Prefab GUID property was not found.",
                     MessageType.Error
                 );
 
@@ -184,16 +188,35 @@ namespace QuietNoize.SaveKit.Editor
                 return;
             }
 
-            GameObject prefab = string.IsNullOrEmpty(m_prefabPath.stringValue)
-                ? null
-                : Resources.Load<GameObject>(m_prefabPath.stringValue);
+            AssetRefRegistry registry = AssetRefRegistryProvider.Registry;
+
+            if (registry == null)
+            {
+                EditorGUILayout.HelpBox(
+                    "AssetRefRegistry was not found. " +
+                    "Wait for the asset processor to finish or run the registry rebuild.",
+                    MessageType.Warning
+                );
+
+                EditorGUILayout.EndVertical();
+                return;
+            }
+
+            string currentGuid = m_prefabGuid.stringValue;
+            bool hasGuid = !string.IsNullOrEmpty(currentGuid);
+
+            GameObject prefab = null;
+
+            if (hasGuid && registry.TryGetValue(currentGuid, out UnityEngine.Object found))
+                prefab = found as GameObject;
 
             EditorGUI.BeginChangeCheck();
 
             GameObject selectedPrefab = (GameObject)EditorGUILayout.ObjectField(
                 new GUIContent(
                     "Prefab",
-                    "Prefab used to recreate this GameObject. It must be located inside a Resources folder."
+                    "Prefab used to recreate this GameObject. " +
+                    "It is registered in the AssetRefRegistry automatically."
                 ),
                 prefab,
                 typeof(GameObject),
@@ -202,18 +225,18 @@ namespace QuietNoize.SaveKit.Editor
 
             if (EditorGUI.EndChangeCheck())
             {
-                m_prefabPath.stringValue =
-                    GetPrefabResourcePath(selectedPrefab);
+                m_prefabGuid.stringValue = GetPrefabKey(registry, selectedPrefab);
             }
 
-            if (prefab == null &&
-                !string.IsNullOrEmpty(m_prefabPath.stringValue))
+            DrawPrefabGuid(m_prefabGuid.stringValue);
+
+            if (prefab == null && hasGuid)
             {
                 EditorGUILayout.Space(4);
 
                 EditorGUILayout.HelpBox(
-                    "The specified prefab could not be found in Resources. " +
-                    "Check its path or select another prefab.",
+                    "The prefab with this key was not found in the AssetRefRegistry. " +
+                    "It may have been deleted. Select another prefab.",
                     MessageType.Warning
                 );
             }
@@ -221,30 +244,61 @@ namespace QuietNoize.SaveKit.Editor
             EditorGUILayout.EndVertical();
         }
 
-        private static string GetPrefabResourcePath(GameObject prefab)
+        private static void DrawPrefabGuid(string guid)
+        {
+            bool hasGuid = !string.IsNullOrEmpty(guid);
+
+            EditorGUILayout.BeginHorizontal();
+
+            using (new EditorGUI.DisabledScope(true))
+            {
+                EditorGUILayout.TextField(
+                    new GUIContent("GUID", "Key of the prefab in the AssetRefRegistry."),
+                    guid
+                );
+            }
+
+            using (new EditorGUI.DisabledScope(!hasGuid))
+            {
+                if (GUILayout.Button(
+                    "Copy",
+                    EditorStyles.miniButton,
+                    GUILayout.Width(44f)))
+                {
+                    EditorGUIUtility.systemCopyBuffer = guid;
+                }
+            }
+
+            EditorGUILayout.EndHorizontal();
+        }
+
+        private static string GetPrefabKey(AssetRefRegistry registry, GameObject prefab)
         {
             if (prefab == null)
                 return string.Empty;
 
-            string assetPath = AssetDatabase.GetAssetPath(prefab);
-
-            const string resourcesPath = "Assets/Resources/";
-
-            if (!assetPath.StartsWith(
-                resourcesPath,
-                StringComparison.OrdinalIgnoreCase))
+            if (!EditorUtility.IsPersistent(prefab) ||
+                !PrefabUtility.IsPartOfPrefabAsset(prefab))
             {
-                Debug.LogWarning(
-                    "Prefab must be located inside an Assets/Resources folder."
-                );
-
+                Debug.LogWarning("Select a prefab asset, not a scene object.");
                 return string.Empty;
             }
 
-            string path = assetPath.Substring(resourcesPath.Length);
+            GameObject root = AssetDatabase.LoadAssetAtPath<GameObject>(
+                AssetDatabase.GetAssetPath(prefab));
 
-            return Path.ChangeExtension(path, null)
-                .Replace('\\', '/');
+            string key = registry.GetOrAddKey(root);
+
+            if (string.IsNullOrEmpty(key))
+            {
+                Debug.LogWarning(
+                    $"Failed to register prefab '{prefab.name}' in the AssetRefRegistry.");
+                return string.Empty;
+            }
+
+            AssetDatabase.SaveAssetIfDirty(registry);
+
+            return key;
         }
 
         #endregion
@@ -317,9 +371,8 @@ namespace QuietNoize.SaveKit.Editor
                 }
             }
 
-            serializedObject.ApplyModifiedProperties();
-
-            EditorUtility.SetDirty(target);
+            if (serializedObject.ApplyModifiedProperties())
+                EditorUtility.SetDirty(target);
         }
 
         #endregion
@@ -356,52 +409,95 @@ namespace QuietNoize.SaveKit.Editor
             EditorGUILayout.EndVertical();
         }
 
-        private void ShowAddComponentMenu(
-            Rect position,
-            GameObjectSaveHandler handler)
+        private void ShowAddComponentMenu(Rect position, GameObjectSaveHandler handler)
         {
-            GenericMenu menu = new GenericMenu();
-
             if (handler == null)
                 return;
 
-            List<Component> availableComponents =
+            GenericMenu menu = new GenericMenu();
+            int count = 0;
+
+            List<Component> own =
                 ComponentSerializerDefinitionEditorUtility.GetAvailableComponents(
-                    handler.gameObject,
-                    m_componentDefinitions
-                );
+                    handler.gameObject, m_componentDefinitions);
 
-            if (availableComponents.Count == 0)
+            foreach (Component component in own)
             {
-                menu.AddDisabledItem(
-                    new GUIContent(
-                        "No additional components available"
-                    )
-                );
+                string displayName = ComponentSerializerDefinitionEditorUtility
+                    .GetComponentDisplayName(component, own);
 
-                menu.DropDown(position);
-                return;
+                menu.AddItem(new GUIContent(displayName), false,
+                    () => AddComponentDefinition(handler, component));
+                count++;
             }
 
-            for (int i = 0; i < availableComponents.Count; i++)
+            // Компоненты потомков: подменю по пути в иерархии
+            foreach (Transform child in handler.GetComponentsInChildren<Transform>(true))
             {
-                Component component = availableComponents[i];
+                if (child == handler.transform)
+                    continue;
 
-                string displayName =
-                    ComponentSerializerDefinitionEditorUtility
-                        .GetComponentDisplayName(
-                            component,
-                            availableComponents
-                        );
+                // Поддерево с собственным handler сюда не входит
+                if (child.GetComponentInParent<GameObjectSaveHandler>(true) != handler)
+                    continue;
 
-                menu.AddItem(
-                    new GUIContent(displayName),
-                    false,
-                    () => AddComponentDefinition(handler, component)
-                );
+                string path = AnimationUtility.CalculateTransformPath(child, handler.transform);
+
+                foreach (Component component in child.GetComponents<Component>())
+                {
+                    if (component == null
+                        || component is GameObjectSaveHandler
+                        || component is ChildIdentifier
+                        || component is IdentifierBase)
+                        continue;
+
+                    if (!ComponentSerializerDefinitionEditorUtility
+                            .CanCreateDefinition(component.GetType()))
+                        continue;
+
+                    if (IsAlreadyTracked(component))
+                        continue;
+
+                    Component captured = component;
+                    string name = ObjectNames.NicifyVariableName(component.GetType().Name);
+
+                    menu.AddItem(new GUIContent($"Children/{path}/{name}"), false,
+                        () => AddComponentDefinition(handler, captured));
+                    count++;
+                }
             }
+
+            if (count == 0)
+                menu.AddDisabledItem(new GUIContent("No additional components available"));
 
             menu.DropDown(position);
+        }
+
+        private bool IsAlreadyTracked(Component component)
+        {
+            for (int i = 0; i < m_componentDefinitions.arraySize; i++)
+            {
+                SerializedProperty element = m_componentDefinitions.GetArrayElementAtIndex(i);
+                SerializedProperty comp = element.FindPropertyRelative("m_component");
+
+                if (comp != null && comp.objectReferenceValue == component)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static int GetNextChildNumber(GameObjectSaveHandler handler)
+        {
+            int max = -1;
+
+            foreach (var id in handler.GetComponentsInChildren<ChildIdentifier>(true))
+            {
+                if (id.Number > max)
+                    max = id.Number;
+            }
+
+            return max + 1;
         }
 
         private void AddComponentDefinition(
@@ -419,8 +515,6 @@ namespace QuietNoize.SaveKit.Editor
                 return;
             }
 
-            // Use a fresh SerializedObject because the menu callback
-            // is executed after the original inspector GUI pass.
             SerializedObject handlerObject = new SerializedObject(handler);
 
             handlerObject.Update();
@@ -464,14 +558,55 @@ namespace QuietNoize.SaveKit.Editor
                 return;
             }
 
+            int ownerNumber = -1;
+
+            if (component.gameObject != handler.gameObject)
+            {
+                ChildIdentifier id = component.GetComponent<ChildIdentifier>();
+
+                if (id == null)
+                {
+                    ChildIdentifier.TryAddToChild(
+                        component.gameObject,
+                        GetNextChildNumber(handler),
+                        out id);
+                }
+                else if (id.Number < 0)
+                {
+                    // Идентификатор уже есть, но номер не назначен
+                    var idObject = new SerializedObject(id);
+                    idObject.FindProperty("m_number").intValue =
+                        GetNextChildNumber(handler);
+                    idObject.ApplyModifiedProperties();
+                }
+
+                if (id == null)
+                    return;
+
+                EditorUtility.SetDirty(id);
+                ownerNumber = id.Number;
+            }
+
             int index = componentDefinitions.arraySize;
 
             componentDefinitions.InsertArrayElementAtIndex(index);
 
-            SerializedProperty element =
-                componentDefinitions.GetArrayElementAtIndex(index);
+            componentDefinitions
+                .GetArrayElementAtIndex(index)
+                .managedReferenceValue = definition;
 
-            element.managedReferenceValue = definition;
+            // Сначала сохраняем вставку, иначе Update() её сбросит
+            handlerObject.ApplyModifiedProperties();
+            handlerObject.Update();
+
+            SerializedProperty added =
+                handlerObject.FindProperty("m_componentDefinitions")
+                    .GetArrayElementAtIndex(index);
+
+            SerializedProperty owner = added.FindPropertyRelative("m_ownerChildNumber");
+
+            if (owner != null)
+                owner.intValue = ownerNumber;
 
             handlerObject.ApplyModifiedProperties();
 
@@ -597,6 +732,22 @@ namespace QuietNoize.SaveKit.Editor
             serializedObject.Update();
 
             Repaint();
+        }
+
+        #endregion
+
+        #region Child Object
+
+        private void DrawNestedNotice()
+        {
+            DrawSectionHeader("Nested Handler");
+
+            EditorGUILayout.HelpBox(
+                "This object is a child of another object with a GameObject Save Handler. " +
+                "Nothing will be saved from this handler. " +
+                "Track this object's components on the parent handler instead.",
+                MessageType.Warning
+            );
         }
 
         #endregion

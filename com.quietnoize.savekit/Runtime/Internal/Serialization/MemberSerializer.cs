@@ -265,6 +265,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
         {
             return type != null &&
                    type != typeof(string) &&
+                   !typeof(UnityEngine.Object).IsAssignableFrom(type) &&
                    typeof(IEnumerable).IsAssignableFrom(type);
         }
 

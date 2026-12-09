@@ -17,6 +17,7 @@ namespace QuietNoize.SaveKit.Serialization
     {
         [SerializeField] protected MemberSerializerDefinition[] m_members;
         [SerializeField] protected uint m_localNumber = 0;
+        [SerializeField] protected int m_ownerChildNumber = -1;
 
         [SerializeField] private UnityEvent m_onPreLoad = new();
         [SerializeField] private UnityEvent m_onPostLoad = new();
@@ -26,6 +27,7 @@ namespace QuietNoize.SaveKit.Serialization
         private protected ComponentSerializer CreateSerializer(
             Component component,
             uint localNumber,
+            int ownerChildNumber,
             MemberSerializer[] members)
         {
             return new ComponentSerializer(
@@ -33,7 +35,8 @@ namespace QuietNoize.SaveKit.Serialization
                 localNumber,
                 members,
                 m_onPreLoad,
-                m_onPostLoad
+                m_onPostLoad,
+                ownerChildNumber
             );
         }
 
@@ -104,9 +107,30 @@ namespace QuietNoize.SaveKit.Serialization
 
             definition.m_component = (T)component;
             definition.m_localNumber = localNumber;
-            definition.m_members = definition.GetMembers();
 
+            definition.InitializeMembers();
             return true;
+        }
+
+        private void InitializeMembers()
+        {
+            var newMembers = GetMembers();
+
+            if (m_members != null)
+            {
+                foreach (var newMember in newMembers)
+                {
+                    var oldMember = m_members.FirstOrDefault(
+                        m => m.Name == newMember.Name &&
+                             m.MemberType == newMember.MemberType
+                    );
+
+                    if (oldMember != null)
+                        newMember.SetSelected(oldMember.IsSelected);
+                }
+            }
+
+            m_members = newMembers;
         }
 
         private static Type FindDefinitionType(Type componentType)
@@ -178,6 +202,7 @@ namespace QuietNoize.SaveKit.Serialization
             return CreateSerializer(
                 m_component,
                 m_localNumber,
+                m_ownerChildNumber,
                 memberSerializers.ToArray()
             );
         }
@@ -199,25 +224,7 @@ namespace QuietNoize.SaveKit.Serialization
             if (m_component == null)
                 return;
 
-            var newMembers = GetMembers();
-
-            if (m_members != null)
-            {
-                foreach (var newMember in newMembers)
-                {
-                    var oldMember = m_members.FirstOrDefault(
-                        m => m.Name == newMember.Name
-                        && m.MemberType == newMember.MemberType
-                    );
-
-                    if (oldMember == null)
-                        continue;
-
-                    newMember.SetSelected(oldMember.IsSelected);
-                }
-            }
-
-            m_members = newMembers;
+            InitializeMembers();
         }
 #endif
     }
