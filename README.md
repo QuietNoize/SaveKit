@@ -319,7 +319,6 @@ The definition is discovered automatically—nothing needs to be registered. Pro
 - **What can be saved:** primitives, strings, enums, `UnityEngine` value types (`Vector3`, `Quaternion`, `Color`, …), `[Serializable]` structs and classes, `[SerializeReference]` fields, `UnityEngine.Object` references (registered assets via `AssetRefRegistry` and scene `GameObject`/`Component` references with `IdentifierBase` or `ChildIdentifier`), plus arrays and generic collections (`List<T>`, `Stack<T>`, …) of them. Dictionaries are not supported.
 - Scalar values are written to the save file only if they **changed since `Awake`**; non-null collections are always serialized.
 - Saves are compact UTF-8 JSON (default and empty fields are omitted to reduce file size, and GZip compression is available via `compress: true`) with atomic writes and `.bak` backups; compressed and uncompressed files are detected automatically on load.
-- Saved types are stored by assembly-qualified name. Renaming or moving a saved component class will break existing saves.
 - Saved values are applied only to components already present on the `GameObject`; if a component was removed, it is skipped with a warning rather than re-added automatically.
 
 
