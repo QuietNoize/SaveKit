@@ -8,7 +8,6 @@ namespace QuietNoize.SaveKit.Identification
 #endif
 
     [DisallowMultipleComponent]
-    [AddComponentMenu("")]
     public sealed class ChildIdentifier : MonoBehaviour
     {
         [SerializeField] private int m_number = -1;
