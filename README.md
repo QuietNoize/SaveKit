@@ -46,7 +46,7 @@ For every object whose state you want to save:
    - **Guid Identifier**: globally unique, the default choice for scene objects.
    - **String Identifier**: based on the object name (`Chest`, `Chest (1)`, …).
 3. *(Optional)* Set **Load Order**. Objects are processed in ascending order, so lower values go first.
-4. Under **Components to Save**, click **+ Add Component** and tick the members you want to persist (use the search bar or **All** / **None** buttons to filter and toggle fields).
+4. Under **Components to Save**, click **+ Track Component** and tick the members you want to persist (use the search bar or **All** / **None** buttons to filter and toggle fields).
    - `Transform` is supported out of the box, and any `MonoBehaviour` works automatically.
    - Multiple components of the same type on a single `GameObject` are supported and tracked by local number (`#0`, `#1`, …).
    - `GameObject.activeSelf` and component `enabled` state (`Behaviour`, `Renderer`, `Collider`) are saved and restored automatically.
@@ -55,8 +55,8 @@ For every object whose state you want to save:
 
 Nested `GameObjectSaveHandler` components on child objects are ignored—track child components on the parent `GameObjectSaveHandler` instead:
 
-- Adding a child object's component to the parent handler automatically attaches a **`ChildIdentifier`** with a unique number to that child and displays an **Owner** field on the component card (click it to ping the child in the Hierarchy).
-- `ChildIdentifier` and `IdentifierBase` (`GuidIdentifier` / `StringIdentifier`) cannot coexist on the same `GameObject`.
+- The parent's `IdentifierBase` (`GuidIdentifier` / `StringIdentifier`) automatically maintains unique 1-based IDs for all child objects in its hierarchy (viewable under **Child Identifiers** in the identifier Inspector—click any entry to ping the child in the Hierarchy).
+- Adding a child object's component via **+ Track Component → Children** links it to that child's ID and displays an **Owner** field on the component card (click it to ping the child in the Hierarchy).
 
 ### Objects spawned at runtime & Asset Reference Registry
 
@@ -74,7 +74,7 @@ For singleton prefabs (such as a **Player**), enable **`Unique Instance`** on th
 Fields (and arrays/`List<T>` collections) referencing `UnityEngine.Object` are resolved automatically:
 
 - **Assets** (`ScriptableObject` and any types enabled in `AssetRefRegistry`) are saved by their `AssetRefRegistry` key.
-- **Scene `GameObject` and `Component` references** are saved by the target's `IdentifierBase` ID (or parent `IdentifierBase` + `ChildIdentifier` number for tracked child objects) and component index. Make sure any referenced scene object has an `IdentifierBase` or `ChildIdentifier` attached.
+- **Scene `GameObject` and `Component` references** are saved by the target's `IdentifierBase` ID (or a parent `GameObjectSaveHandler`'s `IdentifierBase` ID + child ID for child objects) and component index. Make sure any referenced scene object has an `IdentifierBase` attached, or is a child of an object with `GameObjectSaveHandler` and `IdentifierBase`.
 
 ## Usage
 
@@ -316,7 +316,7 @@ The definition is discovered automatically—nothing needs to be registered. Pro
 
 ## Notes
 
-- **What can be saved:** primitives, strings, enums, `UnityEngine` value types (`Vector3`, `Quaternion`, `Color`, …), `[Serializable]` structs and classes, `[SerializeReference]` fields, `UnityEngine.Object` references (registered assets via `AssetRefRegistry` and scene `GameObject`/`Component` references with `IdentifierBase` or `ChildIdentifier`), plus arrays and generic collections (`List<T>`, `Stack<T>`, …) of them. Dictionaries are not supported.
+- **What can be saved:** primitives, strings, enums, `UnityEngine` value types (`Vector3`, `Quaternion`, `Color`, …), `[Serializable]` structs and classes, `[SerializeReference]` fields, `UnityEngine.Object` references (registered assets via `AssetRefRegistry` and scene `GameObject`/`Component` references with an `IdentifierBase` on the object or its parent `GameObjectSaveHandler`), plus arrays and generic collections (`List<T>`, `Stack<T>`, …) of them. Dictionaries are not supported.
 - Scalar values are written to the save file only if they **changed since `Awake`**; non-null collections are always serialized.
 - Saves are compact UTF-8 JSON (default and empty fields are omitted to reduce file size, and GZip compression is available via `compress: true`) with atomic writes and `.bak` backups; compressed and uncompressed files are detected automatically on load.
 - Saved values are applied only to components already present on the `GameObject`; if a component was removed, it is skipped with a warning rather than re-added automatically.

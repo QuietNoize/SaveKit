@@ -86,7 +86,7 @@ namespace QuietNoize.SaveKit.Tests
                 2u,
                 false,
                 members,
-                -1
+                0
             );
 
             var alive = new GameObjectSnapshot(

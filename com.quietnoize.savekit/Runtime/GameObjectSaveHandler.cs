@@ -185,7 +185,7 @@ namespace QuietNoize.SaveKit
                 var componentSerializer = m_componentsToSave.FirstOrDefault(s =>
                     s.ComponentType == componentType &&
                     s.LocalNumber == localNumber &&
-                    s.OwnerChildNumber == snapshot.OwnerChildNumber);
+                    s.OwnerChildIndex == snapshot.OwnerChildIndex);
 
                 if (componentSerializer == null)
                 {
@@ -198,13 +198,13 @@ namespace QuietNoize.SaveKit
                     continue;
                 }
 
-                GameObject owner = ResolveOwner(snapshot.OwnerChildNumber);
+                GameObject owner = ResolveOwner(snapshot.OwnerChildIndex);
 
                 if (owner == null)
                 {
                     Debug.LogWarning(
-                        $"[{nameof(GameObjectSaveHandler)}] Child with number " +
-                        $"{snapshot.OwnerChildNumber} was not found.", gameObject);
+                        $"[{nameof(GameObjectSaveHandler)}] Child with index " +
+                        $"{snapshot.OwnerChildIndex} was not found.", gameObject);
                     continue;
                 }
 
@@ -272,18 +272,19 @@ namespace QuietNoize.SaveKit
                 sceneName);
         }
 
-        private GameObject ResolveOwner(int ownerChildNumber)
+        private GameObject ResolveOwner(ulong ownerChildIndex)
         {
-            if (ownerChildNumber < 0)
+            if (ownerChildIndex == 0)
                 return gameObject;
 
-            foreach (var id in GetComponentsInChildren<ChildIdentifier>(true))
-            {
-                if (id.Number == (uint)ownerChildNumber)
-                    return id.gameObject;
-            }
+            SetupIdentifier();
 
-            return null;
+            if (m_identifier == null)
+                return null;
+
+            return m_identifier.TryGetChild(ownerChildIndex, out GameObject child)
+                ? child
+                : null;
         }
 
         #endregion

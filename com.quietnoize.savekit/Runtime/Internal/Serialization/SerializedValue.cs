@@ -83,6 +83,31 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             );
         }
 
+        public object ToObject()
+        {
+            if (string.IsNullOrEmpty(m_type))
+                return null;
+
+            var valueType = TypeResolver.Resolve(m_type);
+            if (valueType == null)
+                throw new TypeLoadException($"Unable to resolve saved type '{m_type}'.");
+
+            if (m_refKind == ReferenceKind.Asset)
+                return ResolveAsset(valueType);
+
+            if (m_refKind == ReferenceKind.SceneObject)
+                return ResolveSceneObject(valueType);
+
+            var wrapperType = typeof(ValueWrapper<>).MakeGenericType(valueType);
+            object wrapper = JsonSaveSerializer.FromJson(m_json, wrapperType);
+            FieldInfo field = wrapperType.GetField(nameof(ValueWrapper<object>.Value));
+            object result = field.GetValue(wrapper);
+
+            return valueType == typeof(string) && result == null
+                ? string.Empty
+                : result;
+        }
+
         private static SerializedValue FromUnityObject(UnityEngine.Object unityObject)
         {
             if (unityObject == null)
@@ -140,8 +165,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
 
                 Debug.LogWarning(
                     $"[{nameof(SerializedValue)}] Scene object '{targetName}' has no valid " +
-                    $"{nameof(IdentifierBase)} and is not a tracked child " +
-                    $"(no {nameof(ChildIdentifier)} with a number). " +
+                    $"{nameof(IdentifierBase)} and is not a registered child of a parent {nameof(IdentifierBase)}. " +
                     "The reference will be saved as null."
                 );
                 return new SerializedValue(null, null);
@@ -175,18 +199,12 @@ namespace QuietNoize.SaveKit.Internal.Serialization
         {
             rootId = null;
             hasChild = false;
-            childNumber = -1;
+            childNumber = 0;
 
             if (target.TryGetComponent(out IdentifierBase ownIdentifier))
             {
                 rootId = ownIdentifier.Id;
                 return !string.IsNullOrEmpty(rootId);
-            }
-
-            if (!target.TryGetComponent(out ChildIdentifier childIdentifier) ||
-                childIdentifier.Number < 0)
-            {
-                return false;
             }
 
             GameObjectSaveHandler owner = null;
@@ -203,41 +221,17 @@ namespace QuietNoize.SaveKit.Internal.Serialization
 
             if (owner == null ||
                 !owner.TryGetComponent(out IdentifierBase ownerIdentifier) ||
-                string.IsNullOrEmpty(ownerIdentifier.Id))
+                string.IsNullOrEmpty(ownerIdentifier.Id) ||
+                !ownerIdentifier.TryGetChildId(target, out ulong childId))
             {
                 return false;
             }
 
             rootId = ownerIdentifier.Id;
             hasChild = true;
-            childNumber = childIdentifier.Number;
+            childNumber = (int)childId;
 
             return true;
-        }
-
-        public object ToObject()
-        {
-            if (string.IsNullOrEmpty(m_type))
-                return null;
-
-            var valueType = TypeResolver.Resolve(m_type);
-            if (valueType == null)
-                throw new TypeLoadException($"Unable to resolve saved type '{m_type}'.");
-
-            if (m_refKind == ReferenceKind.Asset)
-                return ResolveAsset(valueType);
-
-            if (m_refKind == ReferenceKind.SceneObject)
-                return ResolveSceneObject(valueType);
-
-            var wrapperType = typeof(ValueWrapper<>).MakeGenericType(valueType);
-            object wrapper = JsonSaveSerializer.FromJson(m_json, wrapperType);
-            FieldInfo field = wrapperType.GetField(nameof(ValueWrapper<object>.Value));
-            object result = field.GetValue(wrapper);
-
-            return valueType == typeof(string) && result == null
-                ? string.Empty
-                : result;
         }
 
         private object ResolveAsset(Type expectedType)
@@ -292,9 +286,9 @@ namespace QuietNoize.SaveKit.Internal.Serialization
 
             if (payload.HasChild)
             {
-                targetObject = FindChild(identifier, payload.ChildNumber);
-
-                if (targetObject == null)
+                if (payload.ChildNumber < 0 ||
+                    !identifier.TryGetChild((uint)payload.ChildNumber, out targetObject) ||
+                    targetObject == null)
                 {
                     Debug.LogWarning(
                         $"[{nameof(SerializedValue)}] Child #{payload.ChildNumber} of " +
@@ -320,18 +314,6 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             }
 
             return components[payload.ComponentIndex];
-        }
-
-        private static GameObject FindChild(IdentifierBase root, int number)
-        {
-            foreach (ChildIdentifier child in
-                root.GetComponentsInChildren<ChildIdentifier>(true))
-            {
-                if (child.Number == number)
-                    return child.gameObject;
-            }
-
-            return null;
         }
     }
 }

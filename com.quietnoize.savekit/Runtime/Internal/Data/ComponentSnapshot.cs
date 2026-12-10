@@ -10,7 +10,7 @@ namespace QuietNoize.SaveKit.Internal.Data
         [SerializeField] private uint m_localNumber;
         [SerializeField] private bool m_isEnabled;
         [SerializeReference] private MemberSnapshotBase[] m_members;
-        [SerializeField] private int m_ownerChildNumber;
+        [SerializeField] private ulong m_ownerChildIndex;
 
         internal string Type => m_type;
 
@@ -20,20 +20,20 @@ namespace QuietNoize.SaveKit.Internal.Data
 
         internal MemberSnapshotBase[] Members => m_members;
 
-        internal int OwnerChildNumber => m_ownerChildNumber;
+        internal ulong OwnerChildIndex => m_ownerChildIndex;
 
         internal ComponentSnapshot(
             string type,
             uint localNumber,
             bool isEnabled,
             MemberSnapshotBase[] members,
-            int ownerChildNumber)
+            ulong ownerChildIndex)
         {
             m_type = type;
             m_localNumber = localNumber;
             m_isEnabled = isEnabled;
             m_members = members;
-            m_ownerChildNumber = ownerChildNumber;
+            m_ownerChildIndex = ownerChildIndex;
         }
     }
 }

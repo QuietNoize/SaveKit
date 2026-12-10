@@ -306,7 +306,7 @@ namespace QuietNoize.SaveKit.Tests
                 0u,
                 true,
                 new MemberSnapshotBase[0],
-                -1
+                0
             );
 
             LogAssert.Expect(LogType.Warning, new Regex("could not be found"));
@@ -328,7 +328,7 @@ namespace QuietNoize.SaveKit.Tests
                 9u,
                 true,
                 new MemberSnapshotBase[0],
-                -1
+                0
             );
 
             LogAssert.Expect(LogType.Warning, new Regex("not registered for saving"));
@@ -351,7 +351,7 @@ namespace QuietNoize.SaveKit.Tests
             };
 
             var snapshot = new ComponentSnapshot(
-                typeof(SaveKitTestBehaviour).FullName, 0u, true, members, -1);
+                typeof(SaveKitTestBehaviour).FullName, 0u, true, members, 0);
 
             // A snapshot member with no matching serializer (for example the field was
             // deselected or renamed) is skipped, and the remaining members are still applied.

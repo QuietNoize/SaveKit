@@ -1,5 +1,6 @@
 namespace QuietNoize.SaveKit.Editor
 {
+#if UNITY_EDITOR
     using QuietNoize.SaveKit.Serialization;
     using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Editor.Serialization;
@@ -68,6 +69,9 @@ namespace QuietNoize.SaveKit.Editor
             {
                 ComponentSerializerDefinitionEditorUtility
                     .EnsureUniqueLocalNumbers(m_componentDefinitions);
+
+                ComponentSerializerDefinitionDrawer
+                    .TryRestoreMissingComponents(m_componentDefinitions);
             }
 
             using (new EditorGUI.DisabledScope(EditorApplication.isPlaying))
@@ -449,13 +453,11 @@ namespace QuietNoize.SaveKit.Editor
                 count++;
             }
 
-            // Компоненты потомков: подменю по пути в иерархии
             foreach (Transform child in handler.GetComponentsInChildren<Transform>(true))
             {
                 if (child == handler.transform)
                     continue;
 
-                // Поддерево с собственным handler сюда не входит
                 if (child.GetComponentInParent<GameObjectSaveHandler>(true) != handler)
                     continue;
 
@@ -465,7 +467,6 @@ namespace QuietNoize.SaveKit.Editor
                 {
                     if (component == null
                         || component is GameObjectSaveHandler
-                        || component is ChildIdentifier
                         || component is IdentifierBase)
                         continue;
 
@@ -503,19 +504,6 @@ namespace QuietNoize.SaveKit.Editor
             }
 
             return false;
-        }
-
-        private static int GetNextChildNumber(GameObjectSaveHandler handler)
-        {
-            int max = -1;
-
-            foreach (var id in handler.GetComponentsInChildren<ChildIdentifier>(true))
-            {
-                if (id.Number > max)
-                    max = id.Number;
-            }
-
-            return max + 1;
         }
 
         private void AddComponentDefinition(
@@ -576,33 +564,24 @@ namespace QuietNoize.SaveKit.Editor
                 return;
             }
 
-            int ownerNumber = -1;
+            ulong ownerIndex = 0;
 
             if (component.gameObject != handler.gameObject)
             {
-                ChildIdentifier id = component.GetComponent<ChildIdentifier>();
+                IdentifierBase identifier = handler.GetComponent<IdentifierBase>();
 
-                if (id == null)
+                if (identifier == null ||
+                    !identifier.TryGetChildId(component.gameObject, out ulong childId))
                 {
-                    ChildIdentifier.TryAddToChild(
-                        component.gameObject,
-                        GetNextChildNumber(handler),
-                        out id);
-                }
-                else if (id.Number < 0)
-                {
-                    // Идентификатор уже есть, но номер не назначен
-                    var idObject = new SerializedObject(id);
-                    idObject.FindProperty("m_number").intValue =
-                        GetNextChildNumber(handler);
-                    idObject.ApplyModifiedProperties();
-                }
-
-                if (id == null)
+                    Debug.LogWarning(
+                        $"[{nameof(GameObjectSaveHandler)}] Cannot track component '{componentType.Name}': " +
+                        $"child '{component.gameObject.name}' has no ID in {nameof(IdentifierBase)}.",
+                        component
+                    );
                     return;
+                }
 
-                EditorUtility.SetDirty(id);
-                ownerNumber = id.Number;
+                ownerIndex = childId;
             }
 
             int index = componentDefinitions.arraySize;
@@ -613,7 +592,6 @@ namespace QuietNoize.SaveKit.Editor
                 .GetArrayElementAtIndex(index)
                 .managedReferenceValue = definition;
 
-            // Сначала сохраняем вставку, иначе Update() её сбросит
             handlerObject.ApplyModifiedProperties();
             handlerObject.Update();
 
@@ -621,10 +599,10 @@ namespace QuietNoize.SaveKit.Editor
                 handlerObject.FindProperty("m_componentDefinitions")
                     .GetArrayElementAtIndex(index);
 
-            SerializedProperty owner = added.FindPropertyRelative("m_ownerChildNumber");
+            SerializedProperty owner = added.FindPropertyRelative("m_ownerChildIndex");
 
             if (owner != null)
-                owner.intValue = ownerNumber;
+                owner.ulongValue = ownerIndex;
 
             handlerObject.ApplyModifiedProperties();
 
@@ -770,4 +748,5 @@ namespace QuietNoize.SaveKit.Editor
 
         #endregion
     }
+#endif
 }

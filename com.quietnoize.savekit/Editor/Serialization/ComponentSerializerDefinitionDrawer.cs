@@ -1,5 +1,6 @@
 namespace QuietNoize.SaveKit.Editor.Serialization
 {
+#if UNITY_EDITOR
     using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Internal;
     using QuietNoize.SaveKit.Serialization;
@@ -407,7 +408,7 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                 if (iterator.name == "m_component" ||
                     iterator.name == "m_members" ||
                     iterator.name == "m_localNumber" ||
-                    iterator.name == "m_ownerChildNumber" ||
+                    iterator.name == "m_ownerChildIndex" ||
                     iterator.name == "m_onPreLoad" ||
                     iterator.name == "m_onPostLoad")
                 {
@@ -783,8 +784,6 @@ namespace QuietNoize.SaveKit.Editor.Serialization
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToList();
 
-            names.Add(nameof(ChildIdentifier));
-
             s_cachedIdentifierList = string.Join(", ", names);
             return s_cachedIdentifierList;
         }
@@ -797,8 +796,8 @@ namespace QuietNoize.SaveKit.Editor.Serialization
             string typeName = GetFriendlyTypeName(memberType);
 
             return $"'{displayName}' ({typeName}) is a Component field. " +
-                   $"To save this reference, ensure the target GameObject has one of: " +
-                   $"{GetAllowedIdentifierNames()}.";
+                $"To save this reference, ensure the target GameObject (or a parent GameObject) has one of: " +
+                $"{GetAllowedIdentifierNames()}.";
         }
 
         private static float GetComponentWarningHeight(string message)
@@ -1177,43 +1176,189 @@ namespace QuietNoize.SaveKit.Editor.Serialization
         private static bool HasOwner(SerializedProperty definitionProperty)
         {
             SerializedProperty ownerProperty =
-                definitionProperty.FindPropertyRelative("m_ownerChildNumber");
+                definitionProperty.FindPropertyRelative("m_ownerChildIndex");
 
-            return ownerProperty != null && ownerProperty.intValue >= 0;
+            return ownerProperty != null && ownerProperty.ulongValue > 0;
         }
 
         private static GameObject FindOwner(
             SerializedProperty definitionProperty,
-            int number)
+            ulong childIndex)
         {
+            if (childIndex == 0)
+                return null;
+
             if (definitionProperty.serializedObject.targetObject
                 is not GameObjectSaveHandler handler)
             {
                 return null;
             }
 
-            foreach (ChildIdentifier id in
-                handler.GetComponentsInChildren<ChildIdentifier>(true))
+            IdentifierBase identifier =
+                definitionProperty.serializedObject
+                    .FindProperty("m_identifier")
+                    ?.objectReferenceValue as IdentifierBase;
+
+            if (identifier == null)
+                identifier = handler.GetComponent<IdentifierBase>();
+
+            if (identifier == null)
+                return null;
+
+            return identifier.TryGetChild(childIndex, out GameObject child)
+                ? child
+                : null;
+        }
+
+        internal static void TryRestoreMissingComponents(
+            SerializedProperty componentDefinitions)
+        {
+            if (componentDefinitions == null || !componentDefinitions.isArray)
+                return;
+
+            if (componentDefinitions.serializedObject.targetObject
+                is not GameObjectSaveHandler handler)
             {
-                if (id.Number == number)
-                    return id.gameObject;
+                return;
+            }
+
+            bool changed = false;
+
+            for (int i = 0; i < componentDefinitions.arraySize; i++)
+            {
+                SerializedProperty element =
+                    componentDefinitions.GetArrayElementAtIndex(i);
+
+                SerializedProperty componentProp =
+                    element.FindPropertyRelative("m_component");
+
+                if (componentProp == null || componentProp.objectReferenceValue != null)
+                    continue;
+
+                Type componentType =
+                    GetExpectedComponentType(element.managedReferenceValue);
+
+                if (componentType == null)
+                    continue;
+
+                ulong ownerChildIndex =
+                    element.FindPropertyRelative("m_ownerChildIndex")?.ulongValue ?? 0;
+
+                GameObject owner = ownerChildIndex == 0
+                    ? handler.gameObject
+                    : FindOwner(element, ownerChildIndex);
+
+                if (owner == null)
+                    continue;
+
+                Component[] candidates = owner.GetComponents(componentType);
+                if (candidates == null || candidates.Length == 0)
+                    continue;
+
+                uint localNumber = (uint)(
+                    element.FindPropertyRelative("m_localNumber")?.intValue ?? 0);
+
+                Component restored = PickAvailableCandidate(
+                    componentDefinitions,
+                    i,
+                    candidates,
+                    localNumber
+                );
+
+                if (restored == null)
+                    continue;
+
+                componentProp.objectReferenceValue = restored;
+
+                if (element.managedReferenceValue is ComponentSerializerDefinition def)
+                    def.RefreshMembers();
+
+                changed = true;
+            }
+
+            if (changed)
+            {
+                componentDefinitions.serializedObject.ApplyModifiedProperties();
+                EditorUtility.SetDirty(handler);
+            }
+        }
+
+        private static Type GetExpectedComponentType(object definition)
+        {
+            for (Type t = definition?.GetType();
+                 t != null && t != typeof(object);
+                 t = t.BaseType)
+            {
+                if (t.IsGenericType &&
+                    t.GetGenericTypeDefinition() == typeof(ComponentSerializerDefinition<>))
+                {
+                    return t.GetGenericArguments()[0];
+                }
             }
 
             return null;
         }
 
-        // Выглядит как неактивное поле объекта; клик подсвечивает объект в иерархии
+        private static Component PickAvailableCandidate(
+            SerializedProperty componentDefinitions,
+            int currentIndex,
+            Component[] candidates,
+            uint preferredLocalNumber)
+        {
+            if (preferredLocalNumber < candidates.Length)
+            {
+                Component preferred = candidates[preferredLocalNumber];
+                if (preferred != null &&
+                    !IsComponentTrackedElsewhere(componentDefinitions, currentIndex, preferred))
+                {
+                    return preferred;
+                }
+            }
+
+            foreach (Component candidate in candidates)
+            {
+                if (candidate != null &&
+                    !IsComponentTrackedElsewhere(componentDefinitions, currentIndex, candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool IsComponentTrackedElsewhere(
+            SerializedProperty componentDefinitions,
+            int currentIndex,
+            Component candidate)
+        {
+            for (int i = 0; i < componentDefinitions.arraySize; i++)
+            {
+                if (i == currentIndex)
+                    continue;
+
+                SerializedProperty other =
+                    componentDefinitions.GetArrayElementAtIndex(i)
+                        .FindPropertyRelative("m_component");
+
+                if (other != null && other.objectReferenceValue == candidate)
+                    return true;
+            }
+
+            return false;
+        }
+
         private static void DrawOwnerRow(
             Rect position,
             SerializedProperty definitionProperty)
         {
-            int number = definitionProperty
-                .FindPropertyRelative("m_ownerChildNumber").intValue;
+            ulong childIndex = definitionProperty
+                .FindPropertyRelative("m_ownerChildIndex")?.ulongValue ?? 0;
 
-            GameObject owner = FindOwner(definitionProperty, number);
+            GameObject owner = FindOwner(definitionProperty, childIndex);
 
             GUIContent label = new GUIContent(
-                owner != null ? "Owner" : $"Owner (missing #{number})",
+                owner != null ? "Owner" : $"Owner (missing #{childIndex})",
                 "Child object that holds this component. " +
                 "Click to highlight it in the Hierarchy."
             );
@@ -1305,4 +1450,5 @@ namespace QuietNoize.SaveKit.Editor.Serialization
 
         #endregion
     }
+#endif
 }

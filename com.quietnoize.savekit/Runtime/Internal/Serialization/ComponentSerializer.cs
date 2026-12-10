@@ -15,11 +15,11 @@ namespace QuietNoize.SaveKit.Internal.Serialization
         private MemberSerializer[] m_members;
         private readonly UnityEvent m_preLoadEvent;
         private readonly UnityEvent m_postLoadEvent;
-        private readonly int m_ownerChildNumber;
+        private readonly ulong m_ownerChildIndex;
 
         internal Type ComponentType => m_component?.GetType();
         internal uint LocalNumber => m_localNumber;
-        internal int OwnerChildNumber => m_ownerChildNumber;
+        internal ulong OwnerChildIndex => m_ownerChildIndex;
 
         internal ComponentSerializer() { }
 
@@ -29,7 +29,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             MemberSerializer[] members,
             UnityEvent preLoadEvent,
             UnityEvent postLoadEvent,
-            int ownerChildNumber = -1)
+            ulong ownerChildIndex = 0)
         {
             if (component == null)
                 throw new ArgumentNullException(nameof(component));
@@ -39,7 +39,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             m_members = members;
             m_preLoadEvent = preLoadEvent;
             m_postLoadEvent = postLoadEvent;
-            m_ownerChildNumber = ownerChildNumber;
+            m_ownerChildIndex = ownerChildIndex;
         }
 
         internal void OnAwake()
@@ -83,7 +83,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                 m_localNumber,
                 isEnabled,
                 memberSnapshots.ToArray(),
-                m_ownerChildNumber
+                m_ownerChildIndex
             );
         }
 

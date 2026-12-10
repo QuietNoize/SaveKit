@@ -24,11 +24,14 @@ namespace QuietNoize.SaveKit.Editor.Identification
                 DrawPropertiesExcluding(
                     serializedObject,
                     "m_Script",
-                    "m_id"
+                    "m_id",
+                    "m_childIdEntries"
                 );
 
                 DrawAdditionalInspectorGUI();
             }
+
+            DrawChildIdEntries();
 
             if (EditorApplication.isPlaying)
             {
@@ -58,10 +61,6 @@ namespace QuietNoize.SaveKit.Editor.Identification
 
             if (idProperty != null && idProperty.propertyType == SerializedPropertyType.String)
             {
-                EditorGUI.BeginProperty(rect, GUIContent.none, idProperty);
-
-                EditorGUI.BeginChangeCheck();
-
                 using (new EditorGUI.DisabledScope(EditorApplication.isPlaying))
                 {
                     EditorGUI.BeginProperty(rect, GUIContent.none, idProperty);
@@ -79,8 +78,6 @@ namespace QuietNoize.SaveKit.Editor.Identification
 
                     EditorGUI.EndProperty();
                 }
-
-                EditorGUI.EndProperty();
             }
             else
             {
@@ -159,6 +156,119 @@ namespace QuietNoize.SaveKit.Editor.Identification
 
         #endregion
 
+        #region Child IDs
+
+        private void DrawChildIdEntries()
+        {
+            SerializedProperty entriesProp = serializedObject.FindProperty("m_childIdEntries");
+
+            if (entriesProp == null || !entriesProp.isArray || entriesProp.arraySize == 0)
+                return;
+
+            EditorGUILayout.Space(4);
+
+            entriesProp.isExpanded = EditorGUILayout.Foldout(
+                entriesProp.isExpanded,
+                $"Child Identifiers ({entriesProp.arraySize})",
+                true
+            );
+
+            if (!entriesProp.isExpanded)
+                return;
+
+            EditorGUI.indentLevel++;
+
+            for (int i = 0; i < entriesProp.arraySize; i++)
+            {
+                SerializedProperty entry = entriesProp.GetArrayElementAtIndex(i);
+                ReadChildEntry(entry, out string idLabel, out UnityEngine.Object targetObject);
+
+                GameObject displayObject = targetObject switch
+                {
+                    GameObject go => go,
+                    Component component => component.gameObject,
+                    _ => null
+                };
+
+                string rowTitle = string.IsNullOrEmpty(idLabel)
+                    ? $"Child [{i}]"
+                    : $"Child {idLabel}";
+
+                if (displayObject == null)
+                    rowTitle += " (missing)";
+
+                Rect rowRect = EditorGUILayout.GetControlRect(
+                    false,
+                    EditorGUIUtility.singleLineHeight
+                );
+
+                using (new EditorGUI.DisabledScope(true))
+                {
+                    EditorGUI.ObjectField(
+                        rowRect,
+                        new GUIContent(rowTitle, "Click to highlight in the Hierarchy."),
+                        displayObject,
+                        typeof(GameObject),
+                        true
+                    );
+                }
+
+                if (displayObject == null)
+                    continue;
+
+                Rect valueRect = new Rect(
+                    rowRect.x + EditorGUIUtility.labelWidth,
+                    rowRect.y,
+                    Mathf.Max(0f, rowRect.width - EditorGUIUtility.labelWidth),
+                    rowRect.height
+                );
+
+                if (GUI.Button(valueRect, GUIContent.none, GUIStyle.none))
+                    EditorGUIUtility.PingObject(displayObject);
+            }
+
+            EditorGUI.indentLevel--;
+        }
+
+        private static void ReadChildEntry(
+            SerializedProperty entry,
+            out string idLabel,
+            out UnityEngine.Object targetObject)
+        {
+            idLabel = string.Empty;
+            targetObject = null;
+
+            SerializedProperty iterator = entry.Copy();
+            SerializedProperty end = iterator.GetEndProperty();
+
+            if (!iterator.NextVisible(true))
+                return;
+
+            do
+            {
+                if (SerializedProperty.EqualContents(iterator, end))
+                    break;
+
+                switch (iterator.propertyType)
+                {
+                    case SerializedPropertyType.Integer when string.IsNullOrEmpty(idLabel):
+                        idLabel = $"#{iterator.intValue}";
+                        break;
+
+                    case SerializedPropertyType.String when string.IsNullOrEmpty(idLabel):
+                        idLabel = iterator.stringValue;
+                        break;
+
+                    case SerializedPropertyType.ObjectReference when targetObject == null:
+                        targetObject = iterator.objectReferenceValue;
+                        break;
+                }
+            }
+            while (iterator.NextVisible(false));
+        }
+
+        #endregion
+
         #region Extensions
 
         private bool HasAdditionalProperties()
@@ -171,11 +281,21 @@ namespace QuietNoize.SaveKit.Editor.Identification
             {
                 enterChildren = false;
 
-                if (iterator.propertyPath != "m_Script" &&
-                    iterator.propertyPath != "m_id")
+                if (iterator.propertyPath == "m_Script" ||
+                    iterator.propertyPath == "m_id")
                 {
-                    return true;
+                    continue;
                 }
+
+                if (iterator.propertyPath == "m_childIdEntries")
+                {
+                    if (iterator.isArray && iterator.arraySize > 0)
+                        return true;
+
+                    continue;
+                }
+
+                return true;
             }
 
             return false;

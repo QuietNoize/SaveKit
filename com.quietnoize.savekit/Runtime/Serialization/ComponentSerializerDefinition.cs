@@ -17,7 +17,7 @@ namespace QuietNoize.SaveKit.Serialization
     {
         [SerializeField] protected MemberSerializerDefinition[] m_members;
         [SerializeField] protected uint m_localNumber = 0;
-        [SerializeField] protected int m_ownerChildNumber = -1;
+        [SerializeField] protected ulong m_ownerChildIndex = 0;
 
         [SerializeField] private UnityEvent m_onPreLoad = new();
         [SerializeField] private UnityEvent m_onPostLoad = new();
@@ -27,7 +27,7 @@ namespace QuietNoize.SaveKit.Serialization
         private protected ComponentSerializer CreateSerializer(
             Component component,
             uint localNumber,
-            int ownerChildNumber,
+            ulong ownerChildIndex,
             MemberSerializer[] members)
         {
             return new ComponentSerializer(
@@ -36,7 +36,7 @@ namespace QuietNoize.SaveKit.Serialization
                 members,
                 m_onPreLoad,
                 m_onPostLoad,
-                ownerChildNumber
+                ownerChildIndex
             );
         }
 
@@ -202,7 +202,7 @@ namespace QuietNoize.SaveKit.Serialization
             return CreateSerializer(
                 m_component,
                 m_localNumber,
-                m_ownerChildNumber,
+                m_ownerChildIndex,
                 memberSerializers.ToArray()
             );
         }
