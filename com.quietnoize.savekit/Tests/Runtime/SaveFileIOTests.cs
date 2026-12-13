@@ -339,5 +339,81 @@ namespace QuietNoize.SaveKit.Tests
             Assert.IsFalse(read.IsFaulted, read.Exception?.ToString());
             Assert.IsNull(read.Result);
         }
+
+        // ---- Deleting (synchronous) ------------------------------------------------
+
+        [Test]
+        public void Delete_ExistingFile_RemovesMainBackupAndTempFiles_AndReturnsTrue()
+        {
+            string path = PathFor("slot1.json");
+            SaveFileIO.Write("first", path, compress: false);
+            SaveFileIO.Write("second", path, compress: false); // leaves .bak
+            File.WriteAllText(path + ".tmp", "temp");
+
+            bool deleted = SaveFileIO.Delete(path);
+
+            Assert.IsTrue(deleted);
+            Assert.IsFalse(File.Exists(path));
+            Assert.IsFalse(File.Exists(path + ".bak"));
+            Assert.IsFalse(File.Exists(path + ".tmp"));
+        }
+
+        [Test]
+        public void Delete_MissingFile_LogsWarningAndReturnsFalse()
+        {
+            LogAssert.Expect(LogType.Warning, new Regex(@"\[SaveFileIO\] File not found"));
+
+            bool deleted = SaveFileIO.Delete(PathFor("missing.json"));
+
+            Assert.IsFalse(deleted);
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   ")]
+        public void Delete_InvalidPath_Throws(string path)
+        {
+            Assert.Throws<ArgumentException>(() => SaveFileIO.Delete(path));
+        }
+
+        // ---- Deleting (asynchronous) -----------------------------------------------
+
+        [UnityTest]
+        public IEnumerator DeleteAsync_ExistingFile_RemovesMainBackupAndTempFiles_AndReturnsTrue()
+        {
+            string path = PathFor("slot_async.json");
+            SaveFileIO.Write("first", path, compress: false);
+            SaveFileIO.Write("second", path, compress: false);
+            File.WriteAllText(path + ".tmp", "temp");
+
+            Task<bool> deleteTask = SaveFileIO.DeleteAsync(path);
+            yield return new WaitUntil(() => deleteTask.IsCompleted);
+
+            Assert.IsFalse(deleteTask.IsFaulted, deleteTask.Exception?.ToString());
+            Assert.IsTrue(deleteTask.Result);
+            Assert.IsFalse(File.Exists(path));
+            Assert.IsFalse(File.Exists(path + ".bak"));
+            Assert.IsFalse(File.Exists(path + ".tmp"));
+        }
+
+        [UnityTest]
+        public IEnumerator DeleteAsync_MissingFile_LogsWarningAndReturnsFalse()
+        {
+            LogAssert.Expect(LogType.Warning, new Regex(@"\[SaveFileIO\] File not found"));
+
+            Task<bool> deleteTask = SaveFileIO.DeleteAsync(PathFor("missing_async.json"));
+            yield return new WaitUntil(() => deleteTask.IsCompleted);
+
+            Assert.IsFalse(deleteTask.IsFaulted, deleteTask.Exception?.ToString());
+            Assert.IsFalse(deleteTask.Result);
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   ")]
+        public void DeleteAsync_InvalidPath_Throws(string path)
+        {
+            Assert.Throws<ArgumentException>(() => SaveFileIO.DeleteAsync(path));
+        }
     }
 }

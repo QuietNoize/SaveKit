@@ -1,5 +1,6 @@
 namespace QuietNoize.SaveKit.Tests
 {
+    using QuietNoize.SaveKit;
     using System;
     using System.Collections.Generic;
     using UnityEngine;
@@ -56,9 +57,14 @@ namespace QuietNoize.SaveKit.Tests
         public TestInventory Inventory;
         public TestQuest Quest;
 
-        // Collections
+        // Collections & Dictionaries
         public List<int> Numbers = new List<int>();
         public int[] Scores = new int[0];
+        public Dictionary<string, int> Stats = new Dictionary<string, int>();
+
+        // Private but marked with SaveableMember
+        [SaveableMember] private int m_saveableSecret = 7;
+        [SaveableMember] private Dictionary<string, int> m_saveableDict = new Dictionary<string, int>();
 
         // Private but serialized by Unity
         [SerializeField] private string m_secret = "hidden";
@@ -69,6 +75,7 @@ namespace QuietNoize.SaveKit.Tests
         public const int Constant = 1;
         public static int StaticField;
         private int m_notSerialized = 3;
+        public Dictionary<string, Action> UnsupportedDict;
 
         // Properties
         public int PropertyValue { get; set; }
@@ -77,6 +84,16 @@ namespace QuietNoize.SaveKit.Tests
         {
             get => m_secret;
             set => m_secret = value;
+        }
+        public int SaveableSecret
+        {
+            get => m_saveableSecret;
+            set => m_saveableSecret = value;
+        }
+        public Dictionary<string, int> SaveableDict
+        {
+            get => m_saveableDict;
+            set => m_saveableDict = value;
         }
 
         // Load-hook bookkeeping

@@ -242,5 +242,117 @@ namespace QuietNoize.SaveKit.Tests
             Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
             Assert.IsEmpty(task.Result);
         }
+
+        // ---- Deleting saves (synchronous) ------------------------------------------
+
+        [Test]
+        public void DeleteSaveFromPath_RemovesSaveAndBackup_AndRaisesEvents()
+        {
+            string path = PathFor("delete_sync.json");
+            WriteSave("delete_sync.json", "SceneA");
+            WriteSave("delete_sync.json", "SceneB");
+
+            using (var events = new SaveManagerEventLog())
+            {
+                SaveManager.DeleteSaveFromPath(path);
+
+                Assert.IsFalse(File.Exists(path));
+                Assert.IsFalse(File.Exists(path + ".bak"));
+                Assert.AreEqual(1, events.DeleteStarted, "OnDeleteStarted");
+                Assert.AreEqual(1, events.DeleteSucceeded, "OnDeleteSucceeded");
+                Assert.AreEqual(1, events.DeleteCompleted, "OnDeleteCompleted");
+                Assert.AreEqual(0, events.DeleteFailed, "OnDeleteFailed");
+                Assert.IsFalse(SaveManager.IsBusy);
+            }
+        }
+
+        [Test]
+        public void DeleteSave_RemovesSaveFromSaveInfo_AndRaisesEvents()
+        {
+            WriteSave("slot_info.json", "SceneA");
+            SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
+            Assert.AreEqual(1, saves.Length);
+
+            using (var events = new SaveManagerEventLog())
+            {
+                SaveManager.DeleteSave(saves[0]);
+
+                Assert.IsFalse(File.Exists(saves[0].FilePath));
+                Assert.AreEqual(1, events.DeleteStarted);
+                Assert.AreEqual(1, events.DeleteSucceeded);
+                Assert.AreEqual(1, events.DeleteCompleted);
+                Assert.AreEqual(0, events.DeleteFailed);
+            }
+        }
+
+        [Test]
+        public void DeleteSaveFromPath_InvalidPath_RaisesFailedAndCompletedEvents()
+        {
+            LogAssert.ignoreFailingMessages = true;
+
+            try
+            {
+                using (var events = new SaveManagerEventLog())
+                {
+                    Assert.Throws<ArgumentException>(() => SaveManager.DeleteSaveFromPath(""));
+
+                    Assert.AreEqual(1, events.DeleteStarted);
+                    Assert.AreEqual(0, events.DeleteSucceeded);
+                    Assert.AreEqual(1, events.DeleteFailed);
+                    Assert.AreEqual(1, events.DeleteCompleted);
+                    Assert.IsFalse(SaveManager.IsBusy);
+                }
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        // ---- Deleting saves (asynchronous) -----------------------------------------
+
+        [UnityTest]
+        public IEnumerator DeleteSaveFromPathAsync_RemovesSaveAndBackup_AndRaisesEvents()
+        {
+            string path = PathFor("delete_async.json");
+            WriteSave("delete_async.json", "SceneA");
+            WriteSave("delete_async.json", "SceneB");
+
+            using (var events = new SaveManagerEventLog())
+            {
+                Task task = SaveManager.DeleteSaveFromPathAsync(path);
+                yield return new WaitUntil(() => task.IsCompleted);
+
+                Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
+                Assert.IsFalse(File.Exists(path));
+                Assert.IsFalse(File.Exists(path + ".bak"));
+                Assert.AreEqual(1, events.DeleteStarted, "OnDeleteStarted");
+                Assert.AreEqual(1, events.DeleteSucceeded, "OnDeleteSucceeded");
+                Assert.AreEqual(1, events.DeleteCompleted, "OnDeleteCompleted");
+                Assert.AreEqual(0, events.DeleteFailed, "OnDeleteFailed");
+                Assert.IsFalse(SaveManager.IsBusy);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DeleteSaveAsync_RemovesSaveFromSaveInfo_AndRaisesEvents()
+        {
+            WriteSave("slot_info_async.json", "SceneA");
+            SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
+            Assert.AreEqual(1, saves.Length);
+
+            using (var events = new SaveManagerEventLog())
+            {
+                Task task = SaveManager.DeleteSaveAsync(saves[0]);
+                yield return new WaitUntil(() => task.IsCompleted);
+
+                Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
+                Assert.IsFalse(File.Exists(saves[0].FilePath));
+                Assert.AreEqual(1, events.DeleteStarted);
+                Assert.AreEqual(1, events.DeleteSucceeded);
+                Assert.AreEqual(1, events.DeleteCompleted);
+                Assert.AreEqual(0, events.DeleteFailed);
+            }
+        }
     }
 }

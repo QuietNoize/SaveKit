@@ -16,7 +16,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
         private static readonly ConcurrentDictionary<Type, SerializableField[]> s_fieldCache = new();
         private static readonly ConcurrentDictionary<string, Type> s_typeCache = new();
 
-        internal static string ToJson<T>(T value, bool prettyPrint = true)
+        internal static string ToJson<T>(T value, bool prettyPrint = false)
         {
             if (ReferenceEquals(value, null))
                 throw new ArgumentNullException(nameof(value));
@@ -147,13 +147,17 @@ namespace QuietNoize.SaveKit.Internal.Serialization
 
             return s_typeCache.GetOrAdd(cacheKey, _ =>
             {
+                // Closed generic types carry their arguments in the class name.
+                if (fullName.IndexOf('[') >= 0)
+                    return TypeResolver.Resolve(fullName);
+
                 if (!string.IsNullOrEmpty(assemblyName))
                 {
                     try
                     {
                         Assembly asm = Assembly.Load(assemblyName);
                         Type type = asm?.GetType(fullName, false);
-                        if (type != null)
+                        if (IsInstantiable(type))
                             return type;
                     }
                     catch { }
@@ -162,12 +166,19 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                 foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
                 {
                     Type type = asm.GetType(fullName, false);
-                    if (type != null)
+                    if (IsInstantiable(type))
                         return type;
                 }
 
                 return null;
             });
+        }
+
+        // An open generic definition (e.g. a save written before generic arguments were
+        // recorded) cannot be instantiated, so it counts as unresolved.
+        private static bool IsInstantiable(Type type)
+        {
+            return type != null && !type.ContainsGenericParameters;
         }
 
         private static bool IsEmptyOrDefaultField(object value, Type declaredType)
@@ -350,6 +361,11 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                 string className = type.IsNested
                     ? GetNestedClassName(type)
                     : type.Name;
+
+                // Type.Name drops generic arguments ("Box`1" for both Box<int> and Box<string>),
+                // so they are appended explicitly or the concrete type cannot be restored.
+                if (type.IsGenericType)
+                    className += TypeResolver.FormatGenericArguments(type.GetGenericArguments());
 
                 m_sb.Append('{');
                 m_depth++;

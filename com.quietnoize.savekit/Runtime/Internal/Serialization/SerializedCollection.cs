@@ -7,7 +7,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
     using UnityEngine;
 
     [Serializable]
-    internal class SerializedCollection
+    internal sealed class SerializedCollection
     {
         [SerializeField]
         private SerializedValue[] m_items = Array.Empty<SerializedValue>();

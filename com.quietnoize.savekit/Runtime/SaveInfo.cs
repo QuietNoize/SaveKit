@@ -10,7 +10,9 @@ namespace QuietNoize.SaveKit
     /// Use <see cref="SaveManager.GetAllSavesFromDirectory"/> or
     /// <see cref="SaveManager.GetAllSavesFromDirectoryAsync"/> to list available saves,
     /// and pass a <see cref="SaveInfo"/> instance to
-    /// <see cref="SaveManager.LoadGameAsync(SaveInfo)"/> to load it.
+    /// <see cref="SaveManager.LoadGameAsync(SaveInfo)"/> to load it, or to
+    /// <see cref="SaveManager.DeleteSave(SaveInfo)"/> /
+    /// <see cref="SaveManager.DeleteSaveAsync(SaveInfo)"/> to delete it.
     /// </remarks>
     public readonly struct SaveInfo
     {

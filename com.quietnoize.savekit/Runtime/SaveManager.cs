@@ -98,6 +98,27 @@ namespace QuietNoize.SaveKit
         public static event Action OnGetAllSavesFromDirectorySucceeded;
 
         /// <summary>
+        /// Invoked when a delete operation starts.
+        /// </summary>
+        public static event Action OnDeleteStarted;
+
+        /// <summary>
+        /// Invoked when a delete operation completes.
+        /// </summary>
+        public static event Action OnDeleteCompleted;
+
+        /// <summary>
+        /// Invoked when a delete operation fails.
+        /// </summary>
+        /// <param name="exception">The exception that caused the delete operation to fail.</param>
+        public static event Action<Exception> OnDeleteFailed;
+
+        /// <summary>
+        /// Invoked when a delete operation completes successfully.
+        /// </summary>
+        public static event Action OnDeleteSucceeded;
+
+        /// <summary>
         /// Invoked when a save file's version differs from the current application version.
         /// </summary>
         public static event Action<string, string> OnVersionMismatch;
@@ -403,6 +424,87 @@ namespace QuietNoize.SaveKit
 
         #endregion
 
+        #region Delete API
+
+        /// <summary>
+        /// Deletes a save file at the specified path along with its backup and temporary files.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        public static void DeleteSaveFromPath(string pathToFile)
+        {
+            Log($"Starting operation '{nameof(DeleteSaveFromPath)}'.");
+
+            s_isBusy = true;
+
+            try
+            {
+                InvokeEvent(OnDeleteStarted, nameof(OnDeleteStarted));
+
+                SaveFileIO.Delete(pathToFile);
+
+                InvokeEvent(OnDeleteSucceeded, nameof(OnDeleteSucceeded));
+                Log($"Operation '{nameof(DeleteSaveFromPath)}' completed successfully.");
+            }
+            catch (Exception ex)
+            {
+                InvokeEvent(OnDeleteFailed, nameof(OnDeleteFailed), ex);
+                LogError($"Operation '{nameof(DeleteSaveFromPath)}' failed.");
+                LogException(ex);
+                throw;
+            }
+            finally
+            {
+                s_isBusy = false;
+                InvokeEvent(OnDeleteCompleted, nameof(OnDeleteCompleted));
+            }
+        }
+
+        /// <summary>
+        /// Asynchronously deletes a save file at the specified path along with its backup and temporary files.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <returns>A task representing the asynchronous delete operation.</returns>
+        public static async Task DeleteSaveFromPathAsync(string pathToFile)
+        {
+            try
+            {
+                await StartOperation(
+                    nameof(DeleteSaveFromPathAsync),
+                    DeleteSaveFromPathAsyncRoutine(pathToFile)
+                );
+            }
+            catch (Exception ex)
+            {
+                InvokeEvent(OnDeleteFailed, nameof(OnDeleteFailed), ex);
+                throw;
+            }
+            finally
+            {
+                InvokeEvent(OnDeleteCompleted, nameof(OnDeleteCompleted));
+            }
+        }
+
+        /// <summary>
+        /// Deletes the save file represented by the specified <see cref="SaveInfo"/>.
+        /// </summary>
+        /// <param name="saveInfo">The save metadata containing the path to the save file.</param>
+        public static void DeleteSave(SaveInfo saveInfo)
+        {
+            DeleteSaveFromPath(saveInfo.FilePath);
+        }
+
+        /// <summary>
+        /// Asynchronously deletes the save file represented by the specified <see cref="SaveInfo"/>.
+        /// </summary>
+        /// <param name="saveInfo">The save metadata containing the path to the save file.</param>
+        /// <returns>A task representing the asynchronous delete operation.</returns>
+        public static async Task DeleteSaveAsync(SaveInfo saveInfo)
+        {
+            await DeleteSaveFromPathAsync(saveInfo.FilePath);
+        }
+
+        #endregion
+
         #region Snapshot API
 
         /// <summary>
@@ -638,7 +740,7 @@ namespace QuietNoize.SaveKit
 
             reporter.Report(0.95f);
 
-            string json = JsonSaveSerializer.ToJson(snapshot);
+            string json = JsonSaveSerializer.ToJson(snapshot, true);
 
             Task writeTask = SaveFileIO.WriteAsync(json, pathToFile, compress);
             yield return writeTask;
@@ -782,6 +884,25 @@ namespace QuietNoize.SaveKit
         }
 
         #endregion
+
+        private static IEnumerator DeleteSaveFromPathAsyncRoutine(string pathToFile)
+        {
+            InvokeEvent(OnDeleteStarted, nameof(OnDeleteStarted));
+
+            Task<bool> deleteTask = SaveFileIO.DeleteAsync(pathToFile);
+
+            while (!deleteTask.IsCompleted)
+            {
+                yield return null;
+            }
+
+            if (deleteTask.IsFaulted)
+            {
+                throw deleteTask.Exception?.InnerException ?? deleteTask.Exception;
+            }
+
+            InvokeEvent(OnDeleteSucceeded, nameof(OnDeleteSucceeded));
+        }
 
         #region Scene Save Operations
 

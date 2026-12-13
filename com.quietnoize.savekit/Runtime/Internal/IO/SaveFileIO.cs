@@ -272,6 +272,33 @@ namespace QuietNoize.SaveKit.Internal.IO
             return results;
         }
 
+        internal static bool Delete(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                throw new ArgumentException("Target path cannot be null or empty.", nameof(path));
+
+            if (!File.Exists(path))
+            {
+                UnityEngine.Debug.LogWarning($"[{nameof(SaveFileIO)}] File not found at '{path}'.");
+                TryDeleteFile(path + BackupExtension);
+                TryDeleteFile(path + TempExtension);
+                return false;
+            }
+
+            File.Delete(path);
+            TryDeleteFile(path + BackupExtension);
+            TryDeleteFile(path + TempExtension);
+
+            return true;
+        }
+
+        internal static Task<bool> DeleteAsync(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                throw new ArgumentException("Target path cannot be null or empty.", nameof(path));
+
+            return Task.Run(() => Delete(path));
+        }
 
         internal static void EnsureDirectoryExists(string filePath)
         {

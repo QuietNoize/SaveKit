@@ -17,6 +17,29 @@
 - Custom serializer definitions for components that need special handling
 - Async API with progress callbacks, optional GZip compression, custom save metadata, save browsing, and version/identifier checks
 
+## Table of Contents
+
+- [Installation](#installation)
+- [Setup](#setup)
+  - [Child objects](#child-objects)
+  - [Objects spawned at runtime & Asset Reference Registry](#objects-spawned-at-runtime--asset-reference-registry)
+  - [Saving object and component references](#saving-object-and-component-references)
+- [Usage](#usage)
+  - [Save / load a game file](#save--load-a-game-file)
+  - [Compression](#compression)
+  - [Progress callback](#progress-callback)
+  - [Save metadata & listing saves](#save-metadata--listing-saves)
+  - [Deleting saves](#deleting-saves)
+  - [Version & game identifier validation](#version--game-identifier-validation)
+  - [Error handling](#error-handling)
+  - [Scene transitions](#scene-transitions)
+  - [Events](#events)
+  - [Load hooks](#load-hooks)
+  - [Looking up objects by ID](#looking-up-objects-by-id)
+- [Custom serialization](#custom-serialization)
+- [Notes](#notes)
+- [Tests](#tests)
+
 ## Installation
 
 **Package Manager → `+` → Add package from git URL:**
@@ -166,6 +189,20 @@ await SaveManager.LoadGameAsync(saves[0], p => progressBar.value = p, ignoreVers
 
 `SaveInfo` exposes `SaveTitle` (the save file name without extension), `GameIdentifier`, `GameVersion`, `ActiveScenes`, `Metadata`, `FilePath`, `GetMetadata<T>()`, and `TryGetMetadata<T>(out T metadata)`. Both `GetAllSavesFromDirectory` and `GetAllSavesFromDirectoryAsync` detect plain and GZip-compressed files automatically while skipping `.tmp`, `.bak`, and unreadable files.
 
+### Deleting saves
+
+You can delete a save file (along with its `.bak` and `.tmp` files) either by file path or by passing a `SaveInfo` struct:
+
+```csharp
+// Synchronous
+SaveManager.DeleteSaveFromPath(path);
+SaveManager.DeleteSave(saveInfo);
+
+// Asynchronous
+await SaveManager.DeleteSaveFromPathAsync(path);
+await SaveManager.DeleteSaveAsync(saveInfo);
+```
+
 ### Version & game identifier validation
 
 Each save records a game identifier (`SaveInfo.GameIdentifier`) and `Application.version`. Instead of `Application.identifier`, SaveKit builds the game identifier from `Application.companyName` and `Application.productName` using the format:
@@ -228,6 +265,7 @@ Both `SaveManager` and `SceneLoader` expose static events to react to operations
 **`SaveManager`**:
 - `OnSaveStarted` / `OnSaveSucceeded` / `OnSaveFailed` (`Action<Exception>`) / `OnSaveCompleted`
 - `OnLoadStarted` / `OnLoadSucceeded` / `OnLoadFailed` (`Action<Exception>`) / `OnLoadCompleted`
+- `OnDeleteStarted` / `OnDeleteSucceeded` / `OnDeleteFailed` (`Action<Exception>`) / `OnDeleteCompleted`
 - `OnGetAllSavesFromDirectoryStarted` / `OnGetAllSavesFromDirectorySucceeded` / `OnGetAllSavesFromDirectoryFailed` (`Action<Exception>`) / `OnGetAllSavesFromDirectoryCompleted`
 - `OnVersionMismatch` (`Action<string, string>` — saved version, current `Application.version`)
 
@@ -293,7 +331,7 @@ if (IdentifierBase.TryGetIdentifierById<IdentifierBase>(id, out var identifier))
 
 ## Custom serialization
 
-By default, a `MonoBehaviour`'s serializable fields (public, `[SerializeField]`, `[SerializeReference]`) are listed in the Inspector and you pick which ones to save. To support built-in Unity components or control the member list yourself (for example, to include properties), derive from `ComponentSerializerDefinition<T>`:
+By default, a `MonoBehaviour`'s serializable fields (`public`, `[SerializeField]`, `[SerializeReference]`, `[SaveableMember]`) are listed in the Inspector and you pick which ones to save. Use `[SaveableMember]` (in `QuietNoize.SaveKit`) to opt private fields—or types Unity does not serialize in the Inspector, such as `Dictionary<TKey, TValue>`—into SaveKit without exposing them in the component's own Inspector. To support built-in Unity components or control the member list yourself (for example, to include properties), derive from `ComponentSerializerDefinition<T>`:
 
 ```csharp
 using QuietNoize.SaveKit.Serialization;
@@ -316,8 +354,8 @@ The definition is discovered automatically—nothing needs to be registered. Pro
 
 ## Notes
 
-- **What can be saved:** primitives, strings, enums, `UnityEngine` value types (`Vector3`, `Quaternion`, `Color`, …), `[Serializable]` structs and classes, `[SerializeReference]` fields, `UnityEngine.Object` references (registered assets via `AssetRefRegistry` and scene `GameObject`/`Component` references with an `IdentifierBase` on the object or its parent `GameObjectSaveHandler`), plus arrays and generic collections (`List<T>`, `Stack<T>`, …) of them. Dictionaries are not supported.
-- Scalar values are written to the save file only if they **changed since `Awake`**; non-null collections are always serialized.
+- **What can be saved:** primitives, strings, enums, `UnityEngine` value types (`Vector3`, `Quaternion`, `Color`, …), `[Serializable]` structs and classes, `[SerializeReference]` fields, `UnityEngine.Object` references (registered assets via `AssetRefRegistry` and scene `GameObject`/`Component` references with an `IdentifierBase` on the object or its parent `GameObjectSaveHandler`), arrays and generic collections (`List<T>`, `HashSet<T>`, `Queue<T>`, `Stack<T>`, `LinkedList<T>`, …), as well as dictionaries (`Dictionary<TKey, TValue>`, `SortedDictionary<TKey, TValue>`, `Hashtable`, `IDictionary<TKey, TValue>`, `IReadOnlyDictionary<TKey, TValue>`).
+- Scalar values are written to the save file only if they **changed since `Awake`**; collections and dictionaries are always serialized.
 - Saves are compact UTF-8 JSON (default and empty fields are omitted to reduce file size, and GZip compression is available via `compress: true`) with atomic writes and `.bak` backups; compressed and uncompressed files are detected automatically on load.
 - Saved values are applied only to components already present on the `GameObject`; if a component was removed, it is skipped with a warning rather than re-added automatically.
 

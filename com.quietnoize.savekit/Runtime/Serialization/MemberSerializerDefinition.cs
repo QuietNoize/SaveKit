@@ -42,7 +42,7 @@ namespace QuietNoize.SaveKit.Serialization
             bool isSelected = false)
         {
             m_name = name;
-            m_memberType = memberType.FullName;
+            m_memberType = TypeResolver.GetPortableName(memberType);
             m_isSelected = isSelected;
         }
 
@@ -77,6 +77,7 @@ namespace QuietNoize.SaveKit.Serialization
                     bool isSerializable =
                         field.IsPublic ||
                         field.IsDefined(typeof(SerializeField), true) ||
+                        field.IsDefined(typeof(SaveableMemberAttribute), true) ||
                         isSerializeReference;
 
                     if (!isSerializable)
@@ -119,6 +120,15 @@ namespace QuietNoize.SaveKit.Serialization
                 return IsSerializableElement(
                     type.GetGenericArguments()[0],
                     allowAssetReferences);
+            }
+
+            if (SerializedDictionary.TryGetKeyValueTypes(
+                type,
+                out Type keyType,
+                out Type valueType))
+            {
+                return IsSerializableElement(keyType, allowAssetReferences) &&
+                       IsSerializableElement(valueType, allowAssetReferences);
             }
 
             Type nullable = Nullable.GetUnderlyingType(type);

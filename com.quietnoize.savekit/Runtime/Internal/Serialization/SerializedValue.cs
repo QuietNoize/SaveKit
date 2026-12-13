@@ -77,7 +77,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             string json = JsonSaveSerializer.ToJson(wrapper);
 
             return new SerializedValue(
-                valueType.FullName,
+                TypeResolver.GetPortableName(valueType),
                 json,
                 ReferenceKind.None
             );

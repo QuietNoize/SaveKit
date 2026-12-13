@@ -215,6 +215,24 @@ namespace QuietNoize.SaveKit.Tests
             Assert.IsNull(snapshot.Value);
         }
 
+        [Test]
+        public void ToSnapshot_Dictionary_ProducesDictionarySnapshot()
+        {
+            MemberSnapshotBase snapshot =
+                For<Dictionary<string, int>>("Stats").ToSnapshot(new Dictionary<string, int> { ["a"] = 1 });
+
+            Assert.IsInstanceOf<DictionarySnapshot>(snapshot);
+        }
+
+        [Test]
+        public void ToSnapshot_NullDictionary_ProducesNullDictionarySnapshot()
+        {
+            MemberSnapshotBase snapshot = For<Dictionary<string, int>>("Stats").ToSnapshot(null);
+
+            Assert.IsInstanceOf<DictionarySnapshot>(snapshot);
+            Assert.IsNull(snapshot.Value);
+        }
+
         // ---- Applying --------------------------------------------------------------
 
         [Test]
@@ -272,6 +290,30 @@ namespace QuietNoize.SaveKit.Tests
             serializer.ApplySnapshot(m_behaviour, snapshot);
 
             Assert.IsNull(m_behaviour.Numbers);
+        }
+
+        [Test]
+        public void ApplySnapshot_WritesDictionary()
+        {
+            MemberSerializer serializer = For<Dictionary<string, int>>("Stats");
+            MemberSnapshotBase snapshot = serializer.ToSnapshot(new Dictionary<string, int> { ["hp"] = 50 });
+
+            m_behaviour.Stats = new Dictionary<string, int>();
+            serializer.ApplySnapshot(m_behaviour, snapshot);
+
+            Assert.AreEqual(1, m_behaviour.Stats.Count);
+            Assert.AreEqual(50, m_behaviour.Stats["hp"]);
+        }
+
+        [Test]
+        public void ApplySnapshot_NullDictionary_SetsNull()
+        {
+            MemberSerializer serializer = For<Dictionary<string, int>>("Stats");
+            MemberSnapshotBase snapshot = serializer.ToSnapshot(null);
+
+            serializer.ApplySnapshot(m_behaviour, snapshot);
+
+            Assert.IsNull(m_behaviour.Stats);
         }
 
         [Test]

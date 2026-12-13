@@ -10,6 +10,7 @@ namespace QuietNoize.SaveKit.Tests
     {
         public int SaveStarted, SaveCompleted, SaveSucceeded, SaveFailed;
         public int LoadStarted, LoadCompleted, LoadSucceeded, LoadFailed;
+        public int DeleteStarted, DeleteCompleted, DeleteSucceeded, DeleteFailed;
         public int SnapshotsStarted, SnapshotsCompleted, SnapshotsSucceeded, SnapshotsFailed;
 
         public int VersionMismatches;
@@ -18,6 +19,7 @@ namespace QuietNoize.SaveKit.Tests
 
         public Exception LastSaveFailure;
         public Exception LastLoadFailure;
+        public Exception LastDeleteFailure;
         public Exception LastSnapshotsFailure;
 
         public SaveManagerEventLog()
@@ -31,6 +33,11 @@ namespace QuietNoize.SaveKit.Tests
             SaveManager.OnLoadCompleted += OnLoadCompleted;
             SaveManager.OnLoadSucceeded += OnLoadSucceeded;
             SaveManager.OnLoadFailed += OnLoadFailed;
+
+            SaveManager.OnDeleteStarted += OnDeleteStarted;
+            SaveManager.OnDeleteCompleted += OnDeleteCompleted;
+            SaveManager.OnDeleteSucceeded += OnDeleteSucceeded;
+            SaveManager.OnDeleteFailed += OnDeleteFailed;
 
             SaveManager.OnGetAllSavesFromDirectoryStarted += OnSnapshotsStarted;
             SaveManager.OnGetAllSavesFromDirectoryCompleted += OnSnapshotsCompleted;
@@ -51,6 +58,11 @@ namespace QuietNoize.SaveKit.Tests
             SaveManager.OnLoadCompleted -= OnLoadCompleted;
             SaveManager.OnLoadSucceeded -= OnLoadSucceeded;
             SaveManager.OnLoadFailed -= OnLoadFailed;
+
+            SaveManager.OnDeleteStarted -= OnDeleteStarted;
+            SaveManager.OnDeleteCompleted -= OnDeleteCompleted;
+            SaveManager.OnDeleteSucceeded -= OnDeleteSucceeded;
+            SaveManager.OnDeleteFailed -= OnDeleteFailed;
 
             SaveManager.OnGetAllSavesFromDirectoryStarted -= OnSnapshotsStarted;
             SaveManager.OnGetAllSavesFromDirectoryCompleted -= OnSnapshotsCompleted;
@@ -78,6 +90,16 @@ namespace QuietNoize.SaveKit.Tests
         {
             LoadFailed++;
             LastLoadFailure = exception;
+        }
+
+        private void OnDeleteStarted() => DeleteStarted++;
+        private void OnDeleteCompleted() => DeleteCompleted++;
+        private void OnDeleteSucceeded() => DeleteSucceeded++;
+
+        private void OnDeleteFailed(Exception exception)
+        {
+            DeleteFailed++;
+            LastDeleteFailure = exception;
         }
 
         private void OnSnapshotsStarted() => SnapshotsStarted++;

@@ -69,6 +69,44 @@ namespace QuietNoize.SaveKit.Tests
                 new CollectionSnapshot("Health", 5));
         }
 
+        // ---- DictionarySnapshot ----------------------------------------------------
+
+        [Test]
+        public void DictionarySnapshot_Null_IsMarkedNull()
+        {
+            var snapshot = new DictionarySnapshot("Stats", null);
+
+            Assert.IsTrue(snapshot.IsNull);
+            Assert.IsNull(snapshot.Value);
+        }
+
+        [Test]
+        public void DictionarySnapshot_Dictionary_RestoresDictionary()
+        {
+            var source = new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 };
+            var snapshot = new DictionarySnapshot("Stats", source);
+
+            Assert.IsFalse(snapshot.IsNull);
+            var restored = (Dictionary<string, int>)snapshot.Value;
+            Assert.AreEqual(2, restored.Count);
+            Assert.AreEqual(1, restored["a"]);
+            Assert.AreEqual(2, restored["b"]);
+        }
+
+        [Test]
+        public void DictionarySnapshot_NonDictionary_IsRejected()
+        {
+            Assert.Throws<ArgumentException>(() =>
+                new DictionarySnapshot("Numbers", new List<int> { 1, 2 }));
+        }
+
+        [Test]
+        public void DictionarySnapshot_NonCollection_IsRejected()
+        {
+            Assert.Throws<ArgumentException>(() =>
+                new DictionarySnapshot("Health", 5));
+        }
+
         // ---- Whole save round trip -------------------------------------------------
 
         private static GameSnapshot BuildSampleGame()
@@ -78,7 +116,9 @@ namespace QuietNoize.SaveKit.Tests
                 new ValueSnapshot("Health", 75),
                 new ValueSnapshot("Target", new Vector3(1f, 2f, 3f)),
                 new CollectionSnapshot("Numbers", new List<int> { 4, 5, 6 }),
-                new CollectionSnapshot("Scores", null)
+                new CollectionSnapshot("Scores", null),
+                new DictionarySnapshot("Stats", new Dictionary<string, int> { ["hp"] = 10, ["mp"] = 5 }),
+                new DictionarySnapshot("Extra", null)
             };
 
             var component = new ComponentSnapshot(
@@ -140,13 +180,15 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual(typeof(SaveKitTestBehaviour).FullName, component.Type);
             Assert.AreEqual(2u, component.LocalNumber);
             Assert.IsFalse(component.IsEnabled);
-            Assert.AreEqual(4, component.Members.Length);
+            Assert.AreEqual(6, component.Members.Length);
 
             // The polymorphic member list must keep the concrete snapshot types.
             Assert.IsInstanceOf<ValueSnapshot>(component.Members[0]);
             Assert.IsInstanceOf<ValueSnapshot>(component.Members[1]);
             Assert.IsInstanceOf<CollectionSnapshot>(component.Members[2]);
             Assert.IsInstanceOf<CollectionSnapshot>(component.Members[3]);
+            Assert.IsInstanceOf<DictionarySnapshot>(component.Members[4]);
+            Assert.IsInstanceOf<DictionarySnapshot>(component.Members[5]);
 
             Assert.AreEqual("Health", component.Members[0].Name);
             Assert.AreEqual(75, component.Members[0].Value);
@@ -158,6 +200,10 @@ namespace QuietNoize.SaveKit.Tests
 
             CollectionAssert.AreEqual(new[] { 4, 5, 6 }, (List<int>)component.Members[2].Value);
             Assert.IsNull(component.Members[3].Value);
+            var stats = (Dictionary<string, int>)component.Members[4].Value;
+            Assert.AreEqual(10, stats["hp"]);
+            Assert.AreEqual(5, stats["mp"]);
+            Assert.IsNull(component.Members[5].Value);
 
             // Destroyed object (tombstone)
             GameObjectSnapshot door = scene.GameObjectSnapshots[1];
@@ -260,6 +306,7 @@ namespace QuietNoize.SaveKit.Tests
 
             StringAssert.Contains("ValueSnapshot", json);
             StringAssert.Contains("CollectionSnapshot", json);
+            StringAssert.Contains("DictionarySnapshot", json);
             StringAssert.Contains("QuietNoize.SaveKit.Internal.Data", json);
 
             Assert.AreEqual("QuietNoize.SaveKit", typeof(ValueSnapshot).Assembly.GetName().Name);

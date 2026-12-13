@@ -24,7 +24,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
         internal MemberSerializer(string name, Type type)
         {
             m_name = name;
-            m_memberType = type.FullName;
+            m_memberType = TypeResolver.GetPortableName(type);
         }
 
         internal void OnAwake(Component component)
@@ -55,6 +55,14 @@ namespace QuietNoize.SaveKit.Internal.Serialization
         {
             Type memberType = MemberType;
             Type valueType = value?.GetType();
+
+            if (IsDictionary(memberType) || IsDictionary(valueType))
+            {
+                return new DictionarySnapshot(
+                    m_name,
+                    value
+                );
+            }
 
             bool isCollection =
                 IsCollection(memberType) ||
@@ -268,6 +276,12 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                    type != typeof(string) &&
                    !typeof(UnityEngine.Object).IsAssignableFrom(type) &&
                    typeof(IEnumerable).IsAssignableFrom(type);
+        }
+
+        private static bool IsDictionary(Type type)
+        {
+            return type != null &&
+                   SerializedDictionary.IsDictionary(type);
         }
 
         #endregion
