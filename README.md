@@ -98,7 +98,7 @@ For singleton prefabs (such as a **Player**), enable **`Unique Instance`** on th
 Fields (and arrays/`List<T>` collections) referencing `UnityEngine.Object` are resolved automatically:
 
 - **Assets** (`ScriptableObject` and any types enabled in `AssetRefRegistry`) are saved by their `AssetRefRegistry` key.
-- **Scene `GameObject` and `Component` references** are saved by the target's `IdentifierBase` ID (or a parent `GameObjectSaveHandler`'s `IdentifierBase` ID + child ID for child objects) and component index. Make sure any referenced scene object has an `IdentifierBase` attached, or is a child of an object with `GameObjectSaveHandler` and `IdentifierBase`.
+- **Scene `GameObject` and `Component` references** are saved by the target's `IdentifierBase` ID (or a parent's `IdentifierBase` ID + child ID for child objects) and component index. Make sure any referenced scene object has an `IdentifierBase` attached, or is a child of an object with `IdentifierBase`.
 
 ## Usage
 

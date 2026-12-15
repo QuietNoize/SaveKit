@@ -207,31 +207,22 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                 return !string.IsNullOrEmpty(rootId);
             }
 
-            GameObjectSaveHandler owner = null;
-
-            foreach (GameObjectSaveHandler handler in
-                target.GetComponentsInParent<GameObjectSaveHandler>(true))
+            foreach (IdentifierBase parentIdentifier in
+                target.GetComponentsInParent<IdentifierBase>(true))
             {
-                if (!handler.IsNested)
+                if (string.IsNullOrEmpty(parentIdentifier.Id))
+                    continue;
+
+                if (parentIdentifier.TryGetChildId(target, out ulong childId))
                 {
-                    owner = handler;
-                    break;
+                    rootId = parentIdentifier.Id;
+                    hasChild = true;
+                    childNumber = (int)childId;
+                    return true;
                 }
             }
 
-            if (owner == null ||
-                !owner.TryGetComponent(out IdentifierBase ownerIdentifier) ||
-                string.IsNullOrEmpty(ownerIdentifier.Id) ||
-                !ownerIdentifier.TryGetChildId(target, out ulong childId))
-            {
-                return false;
-            }
-
-            rootId = ownerIdentifier.Id;
-            hasChild = true;
-            childNumber = (int)childId;
-
-            return true;
+            return false;
         }
 
         private object ResolveAsset(Type expectedType)
