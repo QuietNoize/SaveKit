@@ -2,6 +2,7 @@ namespace QuietNoize.SaveKit
 {
     using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Internal;
+    using QuietNoize.SaveKit.Internal.Identity;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.IO;
     using QuietNoize.SaveKit.Internal.ReferenceManagement;
@@ -9,7 +10,6 @@ namespace QuietNoize.SaveKit
     using System;
     using System.Collections;
     using System.Collections.Generic;
-    using System.IO;
     using System.Linq;
     using System.Threading.Tasks;
     using UnityEngine;
@@ -23,6 +23,41 @@ namespace QuietNoize.SaveKit
         #region Private State
 
         private class Runner : MonoBehaviour { }
+
+        [Serializable]
+        private struct SaveHeader
+        {
+            [SerializeField] private string m_gameIdentifier;
+            [SerializeField] private string m_gameDeveloper;
+            [SerializeField] private string m_gameName;
+            [SerializeField] private string m_gameVersion;
+            [SerializeField] private string[] m_activeScenes;
+
+            internal string GameIdentifier => m_gameIdentifier;
+
+            internal SaveInfo ToSaveInfo(string filePath, object metadata)
+            {
+                return new SaveInfo(
+                    m_gameIdentifier,
+                    m_gameDeveloper,
+                    m_gameName,
+                    m_gameVersion,
+                    m_activeScenes,
+                    metadata,
+                    filePath
+                );
+            }
+        }
+
+        // The metadata is read separately because its type is looked up by name, and a save
+        // of another game may carry a type this game does not have.
+        [Serializable]
+        private struct SaveMetadata
+        {
+            [SerializeReference] private object m_metadata;
+
+            public object Metadata => m_metadata;
+        }
 
         private static Runner s_runner;
         private static List<SceneSnapshot> s_sceneSnapshots = new();
@@ -505,10 +540,101 @@ namespace QuietNoize.SaveKit
 
         #endregion
 
-        #region Snapshot API
+        #region Save Info API
+
+        /// <summary>
+        /// Reads the <see cref="SaveInfo"/> of a single save file of this game without loading the save.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <returns>The metadata and file location of the save.</returns>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the path is null or empty, or the file is not a readable save.
+        /// </exception>
+        /// <exception cref="System.IO.FileNotFoundException">
+        /// Thrown when there is no file at the path.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the save was created by a different game.
+        /// </exception>
+        public static SaveInfo GetSaveFromPath(string pathToFile)
+        {
+            return GetSaveInfoForGame(
+                pathToFile,
+                GameIdentity.Identifier,
+                nameof(GetSaveFromPath)
+            );
+        }
+
+        /// <summary>
+        /// Asynchronously reads the <see cref="SaveInfo"/> of a single save file of this game
+        /// without loading the save.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <returns>
+        /// A task containing the metadata and file location of the save. It faults with the
+        /// exceptions listed for <see cref="GetSaveFromPath"/>, or with an
+        /// <see cref="InvalidOperationException"/> when another operation is still running.
+        /// </returns>
+        /// <remarks>
+        /// Raises none of the <c>OnGetAllSavesFromDirectory</c> events.
+        /// </remarks>
+        public static async Task<SaveInfo> GetSaveFromPathAsync(string pathToFile)
+        {
+            return await GetSaveInfoForGameAsync(
+                pathToFile,
+                GameIdentity.Identifier,
+                nameof(GetSaveFromPathAsync)
+            );
+        }
+
+        /// <summary>
+        /// Reads the <see cref="SaveInfo"/> of a single save file written by another game,
+        /// for example to carry a character over from the previous game of a series.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <param name="gameIdentifier">
+        /// Optional identifier of the game that wrote the save (the value shown as "Identifier" on
+        /// that game's <c>GameIdentityAsset</c>). Leave empty to read a save from any game.
+        /// </param>
+        /// <returns>The metadata and file location of the save.</returns>
+        /// <remarks>
+        /// Only the information stored with the save is read; its scenes are not touched.
+        /// The result cannot be passed to <see cref="LoadGameAsync(SaveInfo)"/>, which only
+        /// accepts saves of this game.
+        /// <para>
+        /// The custom metadata is restored by type name, so a type with the same namespace
+        /// and class name as the one the other game saved must exist in this game. Fields are
+        /// matched by name, and fields the type does not have are ignored. The assembly does
+        /// not have to match. When the type cannot be found, a warning is logged and
+        /// <see cref="SaveInfo.Metadata"/> is null; the rest of the <see cref="SaveInfo"/> is
+        /// still returned.
+        /// </para>
+        /// </remarks>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the path or the game identifier is null or empty, or the file is not a
+        /// readable save.
+        /// </exception>
+        /// <exception cref="System.IO.FileNotFoundException">
+        /// Thrown when there is no file at the path.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the save was not created by the game with the given identifier.
+        /// </exception>
+        public static SaveInfo GetOtherGameSaveFromPath(
+            string pathToFile,
+            string gameIdentifier = "")
+        {
+            return GetSaveInfoForGame(
+                pathToFile,
+                gameIdentifier,
+                nameof(GetOtherGameSaveFromPath)
+            );
+        }
 
         /// <summary>
         /// Retrieves all valid game snapshots from the specified directory.
+        /// Saves that belong to a different game are skipped; see
+        /// <see cref="GetAllSavesFromOtherGameDirectory"/> to read those.
         /// </summary>
         /// <param name="directoryPath">The path to the directory containing snapshot files.</param>
         /// <returns>An array of successfully deserialized game snapshots.</returns>
@@ -566,6 +692,8 @@ namespace QuietNoize.SaveKit
 
         /// <summary>
         /// Asynchronously retrieves all valid game snapshots from the specified directory.
+        /// Saves that belong to a different game are skipped; see
+        /// <see cref="GetAllSavesFromOtherGameDirectoryAsync"/> to read those.
         /// </summary>
         /// <param name="directoryPath">The path to the directory containing snapshot files.</param>
         /// <param name="progressHandler">
@@ -627,6 +755,99 @@ namespace QuietNoize.SaveKit
                     nameof(OnGetAllSavesFromDirectoryCompleted)
                 );
             }
+        }
+
+        /// <summary>
+        /// Asynchronously reads the <see cref="SaveInfo"/> of a single save file written by
+        /// another game.
+        /// </summary>
+        /// <param name="pathToFile">The path to the save file.</param>
+        /// <param name="gameIdentifier">The identifier of the game that wrote the save.</param>
+        /// <returns>
+        /// A task containing the metadata and file location of the save. It faults with the
+        /// exceptions listed for <see cref="GetOtherGameSaveFromPath"/>, or with an
+        /// <see cref="InvalidOperationException"/> when another operation is still running.
+        /// </returns>
+        /// <remarks>
+        /// See <see cref="GetOtherGameSaveFromPath"/> for how the metadata is restored.
+        /// Raises none of the <c>OnGetAllSavesFromDirectory</c> events.
+        /// </remarks>
+        public static async Task<SaveInfo> GetOtherGameSaveFromPathAsync(
+            string pathToFile,
+            string gameIdentifier = "")
+        {
+            return await GetSaveInfoForGameAsync(
+                pathToFile,
+                gameIdentifier,
+                nameof(GetOtherGameSaveFromPathAsync)
+            );
+        }
+
+        /// <summary>
+        /// Retrieves all saves written by another game from the specified directory.
+        /// </summary>
+        /// <param name="directoryPath">
+        /// The path to the directory containing the other game's save files.
+        /// </param>
+        /// <param name="gameIdentifier">The identifier of the game that wrote the saves.</param>
+        /// <returns>
+        /// The saves of that game. Files that are not readable saves or belong to a different
+        /// game are skipped with a warning; a missing directory gives an empty array.
+        /// </returns>
+        /// <remarks>
+        /// See <see cref="GetOtherGameSaveFromPath"/> for how the metadata is restored.
+        /// </remarks>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the directory path or the game identifier is null or empty.
+        /// </exception>
+        public static SaveInfo[] GetAllSavesFromOtherGameDirectory(
+            string directoryPath,
+            string gameIdentifier = "")
+        {
+            return GetAllSavesForGame(
+                directoryPath,
+                gameIdentifier,
+                nameof(GetAllSavesFromOtherGameDirectory)
+            );
+        }
+
+        /// <summary>
+        /// Asynchronously retrieves all saves written by another game from the specified directory.
+        /// </summary>
+        /// <param name="directoryPath">
+        /// The path to the directory containing the other game's save files.
+        /// </param>
+        /// <param name="gameIdentifier">The identifier of the game that wrote the saves.</param>
+        /// <param name="progressHandler">
+        /// An optional callback invoked with the retrieval progress, ranging from 0 to 1.
+        /// </param>
+        /// <returns>
+        /// A task containing the saves of that game. It faults with an
+        /// <see cref="InvalidOperationException"/> when another operation is still running.
+        /// </returns>
+        /// <remarks>
+        /// See <see cref="GetAllSavesFromOtherGameDirectory"/> for which files are skipped and
+        /// <see cref="GetOtherGameSaveFromPath"/> for how the metadata is restored.
+        /// Raises none of the <c>OnGetAllSavesFromDirectory</c> events.
+        /// </remarks>
+        public static async Task<SaveInfo[]> GetAllSavesFromOtherGameDirectoryAsync(
+            string directoryPath,
+            string gameIdentifier = "",
+            Action<float> progressHandler = null)
+        {
+            var results = new List<SaveInfo>();
+            var reporter = new ProgressReporter(progressHandler);
+
+            return await StartOperation<SaveInfo[]>(
+                nameof(GetAllSavesFromOtherGameDirectoryAsync),
+                GetAllSavesForGameAsyncRoutine(
+                    directoryPath,
+                    gameIdentifier,
+                    reporter,
+                    results
+                ),
+                () => Task.FromResult(results.ToArray())
+            );
         }
 
         #endregion
@@ -713,8 +934,6 @@ namespace QuietNoize.SaveKit
 
         #endregion
 
-        #region Save Operations
-
         #region Game Save
 
         private static IEnumerator SaveGameToFileAsyncRoutine(
@@ -751,10 +970,6 @@ namespace QuietNoize.SaveKit
 
         #endregion
 
-        #endregion
-
-        #region Load Operations
-
         #region Game Load
 
         private static IEnumerator LoadGameFromFileAsyncRoutine(
@@ -788,7 +1003,7 @@ namespace QuietNoize.SaveKit
             if (snapshot.GameIdentifier != GameIdentity.Identifier)
             {
                 throw new InvalidOperationException(
-                    $"The save file belongs to a different game: {snapshot.GameIdentifier}."
+                    $"The save file belongs to a different game: {snapshot.GameName}."
                 );
             }
 
@@ -829,9 +1044,7 @@ namespace QuietNoize.SaveKit
 
         #endregion
 
-        #endregion
-
-        #region Snapshot Operations
+        #region Save Info Operations
 
         private static IEnumerator GetAllSavesFromDirectoryAsyncRoutine(
             string directoryPath,
@@ -868,10 +1081,15 @@ namespace QuietNoize.SaveKit
                     if (!JsonSaveSerializer.TryFromJson<GameSnapshot>(pair.Value, out var snapshot))
                     {
                         LogWarning($"Failed to deserialize snapshot at '{pair.Key}'");
-                        continue;
                     }
-
-                    results.Add(snapshot.ToSaveInfo(pair.Key));
+                    else if (snapshot.GameIdentifier != GameIdentity.Identifier)
+                    {
+                        LogWarning($"The save file belongs to a different game: {snapshot.GameIdentifier}.");
+                    }
+                    else
+                    {
+                        results.Add(snapshot.ToSaveInfo(pair.Key));
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -883,7 +1101,211 @@ namespace QuietNoize.SaveKit
             }
         }
 
+        private static SaveInfo GetSaveInfoForGame(
+            string pathToFile,
+            string gameIdentifier,
+            string operationName)
+        {
+            Log($"Starting operation '{operationName}'.");
+
+            try
+            {
+                ThrowIfSaveFileMissing(pathToFile);
+
+                SaveInfo saveInfo = ReadSaveInfo(
+                    SaveFileIO.Read(pathToFile),
+                    pathToFile,
+                    gameIdentifier
+                );
+
+                Log($"Operation '{operationName}' completed successfully.");
+                return saveInfo;
+            }
+            catch (Exception ex)
+            {
+                LogError($"Operation '{operationName}' failed.");
+                LogException(ex);
+                throw;
+            }
+        }
+
+        private static Task<SaveInfo> GetSaveInfoForGameAsync(
+            string pathToFile,
+            string gameIdentifier,
+            string operationName)
+        {
+            SaveInfo result = default;
+
+            return StartOperation<SaveInfo>(
+                operationName,
+                GetSaveInfoForGameAsyncRoutine(
+                    pathToFile,
+                    gameIdentifier,
+                    saveInfo => result = saveInfo
+                ),
+                () => Task.FromResult(result)
+            );
+        }
+
+        private static IEnumerator GetSaveInfoForGameAsyncRoutine(
+            string pathToFile,
+            string gameIdentifier,
+            Action<SaveInfo> setResult)
+        {
+            ThrowIfSaveFileMissing(pathToFile);
+
+            Task<string> readTask = SaveFileIO.ReadAsync(pathToFile);
+            yield return readTask;
+
+            setResult(ReadSaveInfo(readTask.Result, pathToFile, gameIdentifier));
+        }
+
+        private static SaveInfo[] GetAllSavesForGame(
+            string directoryPath,
+            string gameIdentifier,
+            string operationName)
+        {
+            Log($"Starting operation '{operationName}'.");
+
+            try
+            {
+                var fileDict = SaveFileIO.ReadAllWithPaths(directoryPath);
+                if (fileDict == null || fileDict.Count == 0)
+                    return Array.Empty<SaveInfo>();
+
+                var results = new List<SaveInfo>(fileDict.Count);
+
+                foreach (var pair in fileDict)
+                {
+                    if (TryReadSaveInfo(pair.Value, pair.Key, gameIdentifier, out var saveInfo))
+                        results.Add(saveInfo);
+                }
+
+                Log($"Operation '{operationName}' completed successfully.");
+                return results.ToArray();
+            }
+            catch (Exception ex)
+            {
+                LogError($"Operation '{operationName}' failed.");
+                LogException(ex);
+                throw;
+            }
+        }
+
+        private static IEnumerator GetAllSavesForGameAsyncRoutine(
+            string directoryPath,
+            string gameIdentifier,
+            ProgressReporter reporter,
+            List<SaveInfo> results)
+        {
+            Task<Dictionary<string, string>> readAllTask =
+                SaveFileIO.ReadAllWithPathsAsync(directoryPath);
+
+            yield return readAllTask;
+
+            Dictionary<string, string> fileDict = readAllTask.Result;
+
+            if (fileDict == null || fileDict.Count == 0)
+            {
+                reporter.Complete();
+                yield break;
+            }
+
+            int processed = 0;
+            int total = fileDict.Count;
+
+            foreach (var pair in fileDict)
+            {
+                if (TryReadSaveInfo(pair.Value, pair.Key, gameIdentifier, out var saveInfo))
+                    results.Add(saveInfo);
+
+                processed++;
+                reporter.Report((float)processed / total);
+
+                yield return null;
+            }
+
+            reporter.Complete();
+        }
+
+        private static SaveInfo ReadSaveInfo(
+            string json,
+            string filePath,
+            string gameIdentifier)
+        {
+            SaveHeader header = JsonSaveSerializer.FromJson<SaveHeader>(json);
+
+            if (!string.IsNullOrWhiteSpace(gameIdentifier) &&
+                !string.Equals(header.GameIdentifier, gameIdentifier, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"The save file belongs to a different game: '{header.GameIdentifier}' " +
+                    $"(expected '{gameIdentifier}')."
+                );
+            }
+
+            return header.ToSaveInfo(filePath, ReadMetadata(json, filePath));
+        }
+
+        private static bool TryReadSaveInfo(
+            string json,
+            string filePath,
+            string gameIdentifier,
+            out SaveInfo saveInfo)
+        {
+            try
+            {
+                saveInfo = ReadSaveInfo(json, filePath, gameIdentifier);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LogWarning($"Skipping the save at '{filePath}': {ex.Message}");
+
+                saveInfo = default;
+                return false;
+            }
+        }
+
+        private static object ReadMetadata(string json, string filePath)
+        {
+            try
+            {
+                return JsonSaveSerializer.FromJson<SaveMetadata>(json).Metadata;
+            }
+            catch (Exception ex)
+            {
+                LogWarning(
+                    $"The metadata of the save at '{filePath}' could not be read " +
+                    $"and is returned as null: {ex.Message}"
+                );
+
+                return null;
+            }
+        }
+
+        private static void ThrowIfSaveFileMissing(string pathToFile)
+        {
+            if (string.IsNullOrWhiteSpace(pathToFile))
+            {
+                throw new ArgumentException(
+                    "Path to the save file cannot be null or empty.",
+                    nameof(pathToFile)
+                );
+            }
+
+            if (!System.IO.File.Exists(pathToFile))
+            {
+                throw new System.IO.FileNotFoundException(
+                    "The save file does not exist.",
+                    pathToFile
+                );
+            }
+        }
+
         #endregion
+
+        #region Delete Save Operations
 
         private static IEnumerator DeleteSaveFromPathAsyncRoutine(string pathToFile)
         {
@@ -904,8 +1326,9 @@ namespace QuietNoize.SaveKit
             InvokeEvent(OnDeleteSucceeded, nameof(OnDeleteSucceeded));
         }
 
-        #region Scene Save Operations
+        #endregion
 
+        #region Scene Save Operations
 
         private static IEnumerator SaveSceneStateAsyncRoutine(
             string sceneName,

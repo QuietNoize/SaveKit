@@ -29,6 +29,7 @@
   - [Compression](#compression)
   - [Progress callback](#progress-callback)
   - [Save metadata & listing saves](#save-metadata--listing-saves)
+  - [Reading saves from another game](#reading-saves-from-another-game)
   - [Deleting saves](#deleting-saves)
   - [Version & game identifier validation](#version--game-identifier-validation)
   - [Error handling](#error-handling)
@@ -169,6 +170,11 @@ var metadata = new SaveMetadata { Chapter = "Chapter 1", PlaytimeSeconds = 3600f
 await SaveManager.SaveGameToFileAsync(path, metadata);
 await SaveManager.SaveGameToFileAsync(path, p => progressBar.value = p, compress: true, metadata);
 
+// Read a single save's metadata without loading the game
+SaveInfo single = await SaveManager.GetSaveFromPathAsync(path);
+// Or synchronously:
+// SaveInfo single = SaveManager.GetSaveFromPath(path);
+
 // List all valid saves in a directory (async with optional progress, or synchronous)
 SaveInfo[] saves = await SaveManager.GetAllSavesFromDirectoryAsync(saveDirectory, p => progressBar.value = p);
 // Or synchronously:
@@ -176,7 +182,7 @@ SaveInfo[] saves = await SaveManager.GetAllSavesFromDirectoryAsync(saveDirectory
 
 foreach (SaveInfo save in saves)
 {
-    Debug.Log($"{save.SaveTitle} ({save.GameVersion}) — {save.FilePath}");
+    Debug.Log($"{save.SaveTitle} ({save.GameName} {save.GameVersion}) — {save.FilePath}");
 
     if (save.TryGetMetadata(out SaveMetadata meta))
         Debug.Log($"Chapter: {meta.Chapter}, Playtime: {meta.PlaytimeSeconds}s");
@@ -187,7 +193,29 @@ await SaveManager.LoadGameAsync(saves[0]);
 await SaveManager.LoadGameAsync(saves[0], p => progressBar.value = p, ignoreVersionMismatch: false);
 ```
 
-`SaveInfo` exposes `SaveTitle` (the save file name without extension), `GameIdentifier`, `GameVersion`, `ActiveScenes`, `Metadata`, `FilePath`, `GetMetadata<T>()`, and `TryGetMetadata<T>(out T metadata)`. Both `GetAllSavesFromDirectory` and `GetAllSavesFromDirectoryAsync` detect plain and GZip-compressed files automatically while skipping `.tmp`, `.bak`, and unreadable files.
+`SaveInfo` exposes `SaveTitle` (the save file name without extension), `GameIdentifier`, `GameDeveloper`, `GameName`, `GameVersion`, `ActiveScenes`, `Metadata`, `FilePath`, `GetMetadata<T>()`, and `TryGetMetadata<T>(out T metadata)`. Both `GetAllSavesFromDirectory` and `GetAllSavesFromDirectoryAsync` detect plain and GZip-compressed files automatically while skipping `.tmp`, `.bak`, unreadable files, and saves from other games. `GetSaveFromPath` and `GetSaveFromPathAsync` do not raise `OnGetAllSavesFromDirectory*` events.
+
+### Reading saves from another game
+
+To inspect saves written by another game (for example, to import a character or choices from a previous title in a series):
+
+```csharp
+// Read a single save from another game (optionally filter by its GameIdentityAsset identifier)
+SaveInfo imported = SaveManager.GetOtherGameSaveFromPath(otherSavePath);
+SaveInfo importedAsync = await SaveManager.GetOtherGameSaveFromPathAsync(otherSavePath, expectedGameId);
+
+// List all readable saves from another game's directory
+SaveInfo[] otherSaves = SaveManager.GetAllSavesFromOtherGameDirectory(otherSaveDir);
+SaveInfo[] otherSavesAsync = await SaveManager.GetAllSavesFromOtherGameDirectoryAsync(
+    otherSaveDir,
+    gameIdentifier: "",
+    p => progressBar.value = p
+);
+```
+
+- Pass a `gameIdentifier` (the **Identifier** shown on that game's `GameIdentityAsset`) to restrict results to that specific game, or leave it empty (`""`) to read saves from any game.
+- Custom metadata is restored by namespace and class name—the assembly does not have to match, and missing fields are ignored. If no matching type exists in the current game, a warning is logged and `SaveInfo.Metadata` is `null`, while the rest of `SaveInfo` is still returned.
+- Results cannot be passed to `LoadGameAsync(SaveInfo)`, which only loads saves of the current game. None of these methods raise `OnGetAllSavesFromDirectory*` events.
 
 ### Deleting saves
 
@@ -205,13 +233,7 @@ await SaveManager.DeleteSaveAsync(saveInfo);
 
 ### Version & game identifier validation
 
-Each save records a game identifier (`SaveInfo.GameIdentifier`) and `Application.version`. Instead of `Application.identifier`, SaveKit builds the game identifier from `Application.companyName` and `Application.productName` using the format:
-
-```
-com.<company>.<product>
-```
-
-Both `Application.companyName` and `Application.productName` have all spaces removed and are converted to lowercase (using invariant culture)—for example, `"Quiet Noize"` and `"My Game"` produce `com.quietnoize.mygame`. Because the identifier depends only on **Company Name** and **Product Name** in **Project Settings → Player**, saves remain consistent across platforms regardless of platform-specific bundle/package IDs; however, changing either of those two fields will change the generated identifier.
+SaveKit automatically creates a **`GameIdentityAsset`** at `Assets/Preloaded Assets/SaveKit/GameIdentityAsset.asset` and adds it to **Player Settings → Preloaded Assets**. It stores a persistent GUID (`SaveInfo.GameIdentifier`) alongside `Application.companyName` (`SaveInfo.GameDeveloper`), `Application.productName` (`SaveInfo.GameName`), and `Application.version` (`SaveInfo.GameVersion`). Because the identifier is stored in `GameIdentityAsset` rather than derived from player settings, saves remain compatible across platforms and survive renames of **Company Name** or **Product Name**.
 
 On load (`LoadGameFromFileAsync` or `LoadGameAsync`):
 - If the saved game identifier does not match the current game's identifier, loading throws `InvalidOperationException` (and `GetAllSavesFromDirectory` skips saves from other games).

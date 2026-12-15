@@ -27,6 +27,16 @@ namespace QuietNoize.SaveKit
         public string GameIdentifier { get; }
 
         /// <summary>
+        /// Gets the gameDev name at the time the save was created.
+        /// </summary>
+        public string GameDeveloper { get; }
+
+        /// <summary>
+        /// Gets the game name at the time the save was created.
+        /// </summary>
+        public string GameName { get; }
+
+        /// <summary>
         /// Gets the game version at the time the save was created.
         /// </summary>
         public string GameVersion { get; }
@@ -48,6 +58,8 @@ namespace QuietNoize.SaveKit
 
         internal SaveInfo(
             string gameIdentifier,
+            string gameDeveloper,
+            string gameName,
             string gameVersion,
             string[] activeScenes,
             object metadata,
@@ -55,6 +67,8 @@ namespace QuietNoize.SaveKit
         {
             SaveTitle = Path.GetFileNameWithoutExtension(filePath);
             GameIdentifier = gameIdentifier;
+            GameDeveloper = gameDeveloper;
+            GameName = gameName;
             GameVersion = gameVersion;
             ActiveScenes = activeScenes;
             Metadata = metadata;

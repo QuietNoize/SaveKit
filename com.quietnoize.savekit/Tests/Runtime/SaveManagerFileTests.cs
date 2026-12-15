@@ -1,7 +1,7 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
-    using QuietNoize.SaveKit.Internal;
+    using QuietNoize.SaveKit.Internal.Identity;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.IO;
     using QuietNoize.SaveKit.Internal.Serialization;
@@ -98,8 +98,12 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual(1, saves.Length);
 
             SaveInfo saved = saves[0];
+            Assert.AreEqual("slot1", saved.SaveTitle);
+            Assert.AreEqual(path, saved.FilePath);
             Assert.AreEqual(GameIdentity.Version, saved.GameVersion);
             Assert.AreEqual(GameIdentity.Identifier, saved.GameIdentifier);
+            Assert.AreEqual(GameIdentity.Developer, saved.GameDeveloper);
+            Assert.AreEqual(GameIdentity.Name, saved.GameName);
             Assert.IsNotEmpty(saved.ActiveScenes, "The scene the test runs in must be recorded.");
 
             Assert.IsTrue(saved.TryGetMetadata(out TestSaveMetadata restored));
@@ -197,6 +201,23 @@ namespace QuietNoize.SaveKit.Tests
             CollectionAssert.AreEqual(new[] { "SceneA" }, FirstScenes(saves));
         }
 
+        [Test]
+        public void GetAllSavesFromDirectory_SkipsForeignGameSaves_AndStillReturnsCurrentGame()
+        {
+            WriteSave("mine.json", "SceneA");
+            SaveFileIO.Write(
+                "{\"m_gameIdentifier\":\"com.other.game\",\"m_gameVersion\":\"1.0\",\"m_activeScenes\":[\"SceneOther\"],\"m_sceneSnapshots\":[]}",
+                PathFor("foreign.json"),
+                compress: false
+            );
+
+            LogAssert.Expect(LogType.Warning, new Regex("belongs to a different game"));
+
+            SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
+
+            CollectionAssert.AreEqual(new[] { "SceneA" }, FirstScenes(saves));
+        }
+
         // ---- Listing saves (asynchronous) ------------------------------------------
 
         [UnityTest]
@@ -241,6 +262,25 @@ namespace QuietNoize.SaveKit.Tests
 
             Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
             Assert.IsEmpty(task.Result);
+        }
+
+        [UnityTest]
+        public IEnumerator GetAllSavesFromDirectoryAsync_SkipsForeignGameSaves_AndStillReturnsCurrentGame()
+        {
+            WriteSave("mine.json", "SceneA");
+            SaveFileIO.Write(
+                "{\"m_gameIdentifier\":\"com.other.game\",\"m_gameVersion\":\"1.0\",\"m_activeScenes\":[\"SceneOther\"],\"m_sceneSnapshots\":[]}",
+                PathFor("foreign.json"),
+                compress: false
+            );
+
+            LogAssert.Expect(LogType.Warning, new Regex("belongs to a different game"));
+
+            Task<SaveInfo[]> task = SaveManager.GetAllSavesFromDirectoryAsync(m_directory);
+            yield return new WaitUntil(() => task.IsCompleted);
+
+            Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
+            CollectionAssert.AreEqual(new[] { "SceneA" }, FirstScenes(task.Result));
         }
 
         // ---- Deleting saves (synchronous) ------------------------------------------

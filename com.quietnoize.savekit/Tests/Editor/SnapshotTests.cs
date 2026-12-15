@@ -1,7 +1,7 @@
 namespace QuietNoize.SaveKit.Tests
 {
     using NUnit.Framework;
-    using QuietNoize.SaveKit.Internal;
+    using QuietNoize.SaveKit.Internal.Identity;
     using QuietNoize.SaveKit.Internal.Data;
     using QuietNoize.SaveKit.Internal.Serialization;
     using System;
@@ -155,6 +155,12 @@ namespace QuietNoize.SaveKit.Tests
 
             Assert.AreEqual(GameIdentity.Version, restored.GameVersion);
             Assert.AreEqual(GameIdentity.Identifier, restored.GameIdentifier);
+            Assert.AreEqual(GameIdentity.Name, restored.GameName);
+
+            SaveInfo info = restored.ToSaveInfo("slot_roundtrip.json");
+            Assert.AreEqual("slot_roundtrip", info.SaveTitle);
+            Assert.AreEqual(GameIdentity.Developer, info.GameDeveloper);
+            Assert.AreEqual(GameIdentity.Name, info.GameName);
 
             CollectionAssert.AreEqual(
                 new[] { "Level1", "DontDestroyOnLoad" },
@@ -231,6 +237,13 @@ namespace QuietNoize.SaveKit.Tests
 
             Assert.AreEqual(GameIdentity.Version, game.GameVersion);
             Assert.AreEqual(GameIdentity.Identifier, game.GameIdentifier);
+            Assert.AreEqual(GameIdentity.Name, game.GameName);
+
+            SaveInfo info = game.ToSaveInfo("dir/slot_01.json");
+            Assert.AreEqual("slot_01", info.SaveTitle);
+            Assert.AreEqual("dir/slot_01.json", info.FilePath);
+            Assert.AreEqual(GameIdentity.Developer, info.GameDeveloper);
+            Assert.AreEqual(GameIdentity.Name, info.GameName);
         }
 
         [Test]

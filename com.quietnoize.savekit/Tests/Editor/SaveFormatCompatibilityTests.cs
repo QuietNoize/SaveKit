@@ -119,6 +119,8 @@ namespace QuietNoize.SaveKit.Tests
 
             StringAssert.Contains("\"m_gameVersion\"", json);
             StringAssert.Contains("\"m_gameIdentifier\"", json);
+            StringAssert.Contains("\"m_gameDeveloper\"", json);
+            StringAssert.Contains("\"m_gameName\"", json);
             StringAssert.Contains("\"m_activeScenes\"", json);
             StringAssert.Contains("\"m_sceneSnapshots\"", json);
             StringAssert.Contains("\"m_metadata\"", json);
@@ -167,6 +169,28 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual("Old", old.Id);
             Assert.AreEqual(0, old.Order);
             Assert.That(old.PrefabGuid, Is.Null.Or.Empty);
+        }
+
+        [Test]
+        public void Save_WithDeveloperAndName_ExposesThemInSaveInfo()
+        {
+            string json = Json(@"{
+                'm_gameIdentifier': 'com.example.game',
+                'm_gameDeveloper': 'Example Studio',
+                'm_gameName': 'Example Quest',
+                'm_gameVersion': '2.0.1',
+                'm_activeScenes': ['Level1'],
+                'm_sceneSnapshots': []
+            }");
+
+            GameSnapshot game = JsonSaveSerializer.FromJson<GameSnapshot>(json);
+            SaveInfo info = game.ToSaveInfo("saves/autosave.json");
+
+            Assert.AreEqual("autosave", info.SaveTitle);
+            Assert.AreEqual("com.example.game", info.GameIdentifier);
+            Assert.AreEqual("Example Studio", info.GameDeveloper);
+            Assert.AreEqual("Example Quest", info.GameName);
+            Assert.AreEqual("2.0.1", info.GameVersion);
         }
     }
 }
