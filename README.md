@@ -77,14 +77,14 @@ For every object whose state you want to save:
 
 ### Child objects
 
-Nested `GameObjectSaveHandler` components on child objects are ignored—track child components on the parent `GameObjectSaveHandler` instead:
+Nested `GameObjectSaveHandler` components on child objects are ignored. Track child components on the parent `GameObjectSaveHandler` instead:
 
-- The parent's `IdentifierBase` (`GuidIdentifier` / `StringIdentifier`) automatically maintains unique 1-based IDs for all child objects in its hierarchy (viewable under **Child Identifiers** in the identifier Inspector—click any entry to ping the child in the Hierarchy).
+- The parent's `IdentifierBase` (`GuidIdentifier` / `StringIdentifier`) automatically maintains unique 1-based IDs for all child objects in its hierarchy (viewable under **Child Identifiers** in the identifier Inspector; click any entry to ping the child in the Hierarchy).
 - Adding a child object's component via **+ Track Component → Children** links it to that child's ID and displays an **Owner** field on the component card (click it to ping the child in the Hierarchy).
 
 ### Objects spawned at runtime & Asset Reference Registry
 
-To recreate an object after loading (or after it was spawned in another scene), assign its **Prefab** under **Prefab Settings** on `GameObjectSaveHandler`. Prefabs can live anywhere in `Assets/`—they no longer need to be placed in `Assets/Resources`.
+To recreate an object after loading (or after it was spawned in another scene), assign its **Prefab** under **Prefab Settings** on `GameObjectSaveHandler`. Prefabs can live anywhere in `Assets/` and no longer need to be placed in `Assets/Resources`.
 
 SaveKit automatically maintains an **`AssetRefRegistry`** asset at `Assets/Preloaded Assets/SaveKit/AssetRefRegistry.asset` and adds it to **Player Settings → Preloaded Assets**:
 
@@ -102,7 +102,7 @@ Fields (and arrays/`List<T>` collections) referencing `UnityEngine.Object` are r
 
 ## Usage
 
-Most operations are `async` and return `Task` (or `Task<SaveInfo[]>`). Only one operation can run at a time—starting another while one is in progress throws `InvalidOperationException`. Check `SaveManager.IsBusy` or `SceneLoader.IsBusy` before starting a new operation.
+Most operations are `async` and return `Task` (or `Task<SaveInfo[]>`). Only one operation can run at a time. Starting another while one is in progress throws `InvalidOperationException`, so check `SaveManager.IsBusy` or `SceneLoader.IsBusy` first.
 
 ### Save / load a game file
 
@@ -214,7 +214,7 @@ SaveInfo[] otherSavesAsync = await SaveManager.GetAllSavesFromOtherGameDirectory
 ```
 
 - Pass a `gameIdentifier` (the **Identifier** shown on that game's `GameIdentityAsset`) to restrict results to that specific game, or leave it empty (`""`) to read saves from any game.
-- Custom metadata is restored by namespace and class name—the assembly does not have to match, and missing fields are ignored. If no matching type exists in the current game, a warning is logged and `SaveInfo.Metadata` is `null`, while the rest of `SaveInfo` is still returned.
+- Custom metadata is restored by namespace and class name, so the assembly does not have to match and missing fields are ignored. If no matching type exists in the current game, a warning is logged and `SaveInfo.Metadata` is `null`, while the rest of `SaveInfo` is still returned.
 - Results cannot be passed to `LoadGameAsync(SaveInfo)`, which only loads saves of the current game. None of these methods raise `OnGetAllSavesFromDirectory*` events.
 
 ### Deleting saves
@@ -353,7 +353,7 @@ if (IdentifierBase.TryGetIdentifierById<IdentifierBase>(id, out var identifier))
 
 ## Custom serialization
 
-By default, a `MonoBehaviour`'s serializable fields (`public`, `[SerializeField]`, `[SerializeReference]`, `[SaveableMember]`) are listed in the Inspector and you pick which ones to save. Use `[SaveableMember]` (in `QuietNoize.SaveKit`) to opt private fields—or types Unity does not serialize in the Inspector, such as `Dictionary<TKey, TValue>`—into SaveKit without exposing them in the component's own Inspector. To support built-in Unity components or control the member list yourself (for example, to include properties), derive from `ComponentSerializerDefinition<T>`:
+By default, a `MonoBehaviour`'s serializable fields (`public`, `[SerializeField]`, `[SerializeReference]`, `[SaveableMember]`) are listed in the Inspector and you pick which ones to save. Use `[SaveableMember]` (in `QuietNoize.SaveKit`) to include private fields (or types Unity does not serialize in the Inspector, such as `Dictionary<TKey, TValue>`) in SaveKit without exposing them in the component's own Inspector. To support built-in Unity components or control the member list yourself (for example, to include properties), derive from `ComponentSerializerDefinition<T>`:
 
 ```csharp
 using QuietNoize.SaveKit.Serialization;
@@ -372,7 +372,7 @@ public class RigidbodySerializerDefinition : ComponentSerializerDefinition<Rigid
 }
 ```
 
-The definition is discovered automatically—nothing needs to be registered. Properties must have both an instance getter and setter. Members can be pre-selected via `isSelected`, and any serialized fields you add to your `ComponentSerializerDefinition<T>` subclass are displayed in the Inspector card above **Members**.
+The definition is discovered automatically, so nothing needs to be registered. Properties must have both an instance getter and setter. Members can be pre-selected via `isSelected`, and any serialized fields you add to your `ComponentSerializerDefinition<T>` subclass are displayed in the Inspector card above **Members**.
 
 ## Notes
 
