@@ -39,6 +39,7 @@
   - [Looking up objects by ID](#looking-up-objects-by-id)
 - [Custom serialization](#custom-serialization)
 - [Notes](#notes)
+- [Samples](#samples)
 - [Tests](#tests)
 
 ## Installation
@@ -267,16 +268,23 @@ Use `SceneLoader` instead of `SceneManager` so scene state is kept between trans
 
 ```csharp
 // Replace the current scene(s)
+await SceneLoader.LoadSceneAsync("Level2");
 await SceneLoader.LoadSceneAsync("Level2", p => loadingBar.value = p);
+
+// Replace the current scene(s) with a main scene and optional additive scenes
+await SceneLoader.LoadSceneGroupAsync("Level2", "Interior", "Props");
+await SceneLoader.LoadSceneGroupAsync("Level2", p => loadingBar.value = p, "Interior", "Props");
 
 // Load additively; optionally make it the active scene
 await SceneLoader.LoadSceneAdditiveAsync("Interior", setActive: true);
+await SceneLoader.LoadSceneAdditiveAsync("Interior", setActive: true, p => loadingBar.value = p);
 
 // Save the scene's state and unload it
-await SceneLoader.UnloadSceneAsync("Interior");
+await SceneLoader.UnloadSceneAdditiveAsync("Interior");
+await SceneLoader.UnloadSceneAdditiveAsync("Interior", p => loadingBar.value = p);
 ```
 
-`UnloadSceneAsync` throws if the scene isn't loaded or is the last loaded scene.
+`LoadSceneAdditiveAsync` skips with a warning if the scene is already loaded, and `UnloadSceneAdditiveAsync` skips with a warning if the scene isn't loaded or is the last loaded scene.
 
 Objects in `DontDestroyOnLoad` are saved and restored as well.
 
@@ -292,9 +300,9 @@ Both `SaveManager` and `SceneLoader` expose static events to react to operations
 - `OnVersionMismatch` (`Action<string, string>` — saved version, current `Application.version`)
 
 **`SceneLoader`**:
-- `OnLoadStarted` / `OnLoadCompleted` (`LoadSceneAsync`)
+- `OnLoadStarted` / `OnLoadCompleted` (`LoadSceneAsync`, `LoadSceneGroupAsync`)
 - `OnLoadAdditiveStarted` / `OnLoadAdditiveCompleted` (`LoadSceneAdditiveAsync`)
-- `OnUnloadStarted` / `OnUnloadCompleted` (`UnloadSceneAsync`)
+- `OnUnloadAdditiveStarted` / `OnUnloadAdditiveCompleted` (`UnloadSceneAdditiveAsync`)
 
 `*Succeeded` events fire only when the operation finishes without errors, `*Failed` events pass the thrown `Exception`, and `*Completed` events are guaranteed to fire even if an operation throws. Exceptions inside event handlers are caught and logged without interrupting the operation or other subscribers.
 
@@ -377,10 +385,20 @@ The definition is discovered automatically, so nothing needs to be registered. P
 ## Notes
 
 - **What can be saved:** primitives, strings, enums, `UnityEngine` value types (`Vector3`, `Quaternion`, `Color`, …), `[Serializable]` structs and classes, `[SerializeReference]` fields, `UnityEngine.Object` references (registered assets via `AssetRefRegistry` and scene `GameObject`/`Component` references with an `IdentifierBase` on the object or its parent `GameObjectSaveHandler`), arrays and generic collections (`List<T>`, `HashSet<T>`, `Queue<T>`, `Stack<T>`, `LinkedList<T>`, …), as well as dictionaries (`Dictionary<TKey, TValue>`, `SortedDictionary<TKey, TValue>`, `Hashtable`, `IDictionary<TKey, TValue>`, `IReadOnlyDictionary<TKey, TValue>`).
-- Scalar values are written to the save file only if they **changed since `Awake`**; collections and dictionaries are always serialized.
+- For scene objects, scalar values are written to the save file only if they **changed since `Awake`**; runtime-spawned objects, collections, and dictionaries are always serialized.
 - Saves are compact UTF-8 JSON (default and empty fields are omitted to reduce file size, and GZip compression is available via `compress: true`) with atomic writes and `.bak` backups; compressed and uncompressed files are detected automatically on load.
 - Saved values are applied only to components already present on the `GameObject`; if a component was removed, it is skipped with a warning rather than re-added automatically.
 
+
+## Samples
+
+SaveKit includes three render-pipeline variants of the **Mini-Lab Demo** under `Samples~/`:
+
+- **Mini-Lab Demo (Built-In)** (`Samples~/Demo_BuiltIn`) — stylized multi-room mini-lab demo with Built-In Standard materials.
+- **Mini-Lab Demo (URP)** (`Samples~/Demo_URP`) — stylized multi-room mini-lab demo with URP/Lit materials.
+- **Mini-Lab Demo (HDRP)** (`Samples~/Demo_HDRP`) — stylized multi-room mini-lab demo with HDRP/Lit materials.
+
+To import a demo, open **Window → Package Manager**, select **QuietNoize's SaveKit**, expand **Samples**, and click **Import** next to your render pipeline. Unity imports the sample into `Assets/Samples/QuietNoize's SaveKit/<version>/<sample name>/`.
 
 ## Tests
 

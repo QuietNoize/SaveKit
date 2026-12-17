@@ -53,7 +53,7 @@ namespace QuietNoize.SaveKit.Tests
 
             m_go.transform.localPosition = new Vector3(4f, 5f, 6f);
 
-            ComponentSnapshot snapshot = serializer.ToSnapshot();
+            ComponentSnapshot snapshot = serializer.ToSnapshot(true);
 
             CollectionAssert.AreEqual(new[] { "localPosition" }, MemberNames(snapshot));
         }
@@ -72,7 +72,7 @@ namespace QuietNoize.SaveKit.Tests
             m_go.transform.localRotation = rotation;
             m_go.transform.localScale = scale;
 
-            ComponentSnapshot snapshot = serializer.ToSnapshot();
+            ComponentSnapshot snapshot = serializer.ToSnapshot(true);
 
             m_go.transform.localPosition = Vector3.zero;
             m_go.transform.localRotation = Quaternion.identity;
@@ -102,7 +102,7 @@ namespace QuietNoize.SaveKit.Tests
 
             CollectionAssert.AreEquivalent(
                 new[] { "Health", "Label" },
-                MemberNames(serializer.ToSnapshot())
+                MemberNames(serializer.ToSnapshot(true))
             );
         }
 
@@ -116,7 +116,7 @@ namespace QuietNoize.SaveKit.Tests
 
             CollectionAssert.AreEqual(
                 new[] { "Health" },
-                MemberNames(serializer.ToSnapshot())
+                MemberNames(serializer.ToSnapshot(true))
             );
         }
 
@@ -125,7 +125,7 @@ namespace QuietNoize.SaveKit.Tests
         {
             ComponentSerializer serializer = CreateSerializer(m_behaviour, 3, "Health");
 
-            ComponentSnapshot snapshot = serializer.ToSnapshot();
+            ComponentSnapshot snapshot = serializer.ToSnapshot(false);
 
             Assert.AreEqual(typeof(SaveKitTestBehaviour).FullName, snapshot.Type);
             Assert.AreEqual(3u, snapshot.LocalNumber);
@@ -141,7 +141,7 @@ namespace QuietNoize.SaveKit.Tests
 
             m_behaviour.Health = 12;
             m_behaviour.Label = "saved";
-            ComponentSnapshot snapshot = serializer.ToSnapshot();
+            ComponentSnapshot snapshot = serializer.ToSnapshot(true);
 
             m_behaviour.Health = 0;
             m_behaviour.Label = "garbage";
@@ -158,7 +158,7 @@ namespace QuietNoize.SaveKit.Tests
             ComponentSerializer serializer = CreateSerializer(m_behaviour, 0, "Health");
 
             m_behaviour.enabled = false;
-            ComponentSnapshot snapshot = serializer.ToSnapshot();
+            ComponentSnapshot snapshot = serializer.ToSnapshot(false);
             Assert.IsFalse(snapshot.IsEnabled);
 
             m_behaviour.enabled = true;
@@ -172,7 +172,7 @@ namespace QuietNoize.SaveKit.Tests
         {
             ComponentSerializer serializer = CreateSerializer(m_behaviour, 0, "Health");
 
-            ComponentSnapshot snapshot = serializer.ToSnapshot();
+            ComponentSnapshot snapshot = serializer.ToSnapshot(false);
             Assert.IsTrue(snapshot.IsEnabled);
 
             m_behaviour.enabled = false;
@@ -184,7 +184,7 @@ namespace QuietNoize.SaveKit.Tests
         [Test]
         public void ApplySnapshot_FromDifferentComponentType_Throws()
         {
-            ComponentSnapshot transformSnapshot = CreateSerializer(m_go.transform).ToSnapshot();
+            ComponentSnapshot transformSnapshot = CreateSerializer(m_go.transform).ToSnapshot(false);
             ComponentSerializer behaviourSerializer = CreateSerializer(m_behaviour, 0, "Health");
 
             Assert.Throws<InvalidOperationException>(() =>
@@ -224,7 +224,7 @@ namespace QuietNoize.SaveKit.Tests
                 serializer.OnAwake();
                 serializer.OverrideComponent(other);
 
-                ComponentSnapshot snapshot = serializer.ToSnapshot();
+                ComponentSnapshot snapshot = serializer.ToSnapshot(false);
                 Assert.AreEqual(7, snapshot.Members.Single(m => m.Name == "Health").Value);
 
                 serializer.ApplySnapshot(snapshot);

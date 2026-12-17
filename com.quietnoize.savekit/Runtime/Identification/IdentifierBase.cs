@@ -1,5 +1,6 @@
 namespace QuietNoize.SaveKit.Identification
 {
+    using System;
     using System.Collections.Generic;
     using UnityEngine;
     using UnityEngine.SceneManagement;
@@ -7,8 +8,6 @@ namespace QuietNoize.SaveKit.Identification
 #if UNITY_EDITOR
     using UnityEditor;
     using UnityEditor.SceneManagement;
-    using System;
-    using System.Linq;
 #endif
 
     /// <summary>

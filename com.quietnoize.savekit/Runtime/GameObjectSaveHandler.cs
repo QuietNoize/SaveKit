@@ -26,6 +26,7 @@ namespace QuietNoize.SaveKit
         [SerializeField] private string m_prefabGuid;
         [SerializeField] private int m_order = 0;
         [SerializeReference] private List<ComponentSerializerDefinition> m_componentDefinitions = new();
+        [SerializeField, HideInInspector] private bool m_isSceneObject;
 
         private List<ComponentSerializer> m_componentsToSave = new();
 
@@ -67,8 +68,8 @@ namespace QuietNoize.SaveKit
                 return;
 
 #if UNITY_EDITOR
-            if (UnityEditor.EditorApplication.isPlaying &&
-                !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)
+            if (EditorApplication.isPlaying &&
+                !EditorApplication.isPlayingOrWillChangePlaymode)
                 return;
 #endif
 
@@ -83,8 +84,14 @@ namespace QuietNoize.SaveKit
         static void Init()
         {
             s_isAppQuitting = false;
-            Application.quitting -= () => s_isAppQuitting = true;
-            Application.quitting += () => s_isAppQuitting = true;
+
+            Application.quitting -= OnApplicationQuitting;
+            Application.quitting += OnApplicationQuitting;
+        }
+
+        private static void OnApplicationQuitting()
+        {
+            s_isAppQuitting = true;
         }
 
         private void CreateComponentSerializers()
@@ -134,7 +141,9 @@ namespace QuietNoize.SaveKit
 
             foreach (var component in m_componentsToSave)
             {
-                componentSnapshots.Add(component.ToSnapshot());
+                componentSnapshots.Add(
+                    component.ToSnapshot(m_isSceneObject)
+                );
             }
 
             snapshot = new GameObjectSnapshot(
@@ -294,6 +303,7 @@ namespace QuietNoize.SaveKit
 #if UNITY_EDITOR
         void OnValidate()
         {
+            UpdateIsSceneObject();
             SetupIdentifier();
             UpdatePrefabGuid();
         }
@@ -302,6 +312,29 @@ namespace QuietNoize.SaveKit
         {
             SetupIdentifier();
             UpdatePrefabGuid();
+        }
+
+        private void UpdateIsSceneObject()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+
+            if (!EditorUtility.IsPersistent(this) && gameObject.scene.IsValid())
+            {
+                var prefabStage = PrefabStageUtility.GetCurrentPrefabStage();
+                bool isInPrefabStage = prefabStage != null && prefabStage.IsPartOfPrefabContents(gameObject);
+
+                if (!isInPrefabStage && !m_isSceneObject)
+                {
+                    m_isSceneObject = true;
+                    EditorUtility.SetDirty(this);
+                }
+            }
+            else if (m_isSceneObject)
+            {
+                m_isSceneObject = false;
+                EditorUtility.SetDirty(this);
+            }
         }
 
         private void UpdatePrefabGuid()

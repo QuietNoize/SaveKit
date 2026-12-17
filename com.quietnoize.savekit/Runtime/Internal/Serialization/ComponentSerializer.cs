@@ -53,7 +53,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             }
         }
 
-        internal ComponentSnapshot ToSnapshot()
+        internal ComponentSnapshot ToSnapshot(bool isSceneObject)
         {
             if (m_component == null)
                 throw new InvalidOperationException("Component is null.");
@@ -64,7 +64,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             {
                 object value = member.GetValue(m_component);
 
-                if (!member.IsDirty(value))
+                if (isSceneObject && !member.IsDirty(value))
                     continue;
 
                 memberSnapshots.Add(member.ToSnapshot(value));

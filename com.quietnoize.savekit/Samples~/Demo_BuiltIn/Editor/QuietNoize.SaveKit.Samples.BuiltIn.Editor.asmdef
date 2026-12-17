@@ -1,0 +1,16 @@
+{
+    "name": "QuietNoize.SaveKit.Samples.BuiltIn.Editor",
+    "rootNamespace": "QuietNoize.SaveKit.Samples.BuiltIn.Editor",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

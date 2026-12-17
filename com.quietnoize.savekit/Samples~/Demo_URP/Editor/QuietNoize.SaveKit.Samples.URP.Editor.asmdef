@@ -1,0 +1,16 @@
+{
+    "name": "QuietNoize.SaveKit.Samples.URP.Editor",
+    "rootNamespace": "QuietNoize.SaveKit.Samples.URP.Editor",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

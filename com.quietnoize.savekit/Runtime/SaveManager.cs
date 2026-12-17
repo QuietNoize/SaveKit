@@ -1371,7 +1371,6 @@ namespace QuietNoize.SaveKit
             );
 
             var gameObjectSnapshots = new List<GameObjectSnapshot>();
-            var exceptions = new List<Exception>();
 
             int processedHandlers = 0;
             int totalHandlers = sortedHandlers.Length;
@@ -1386,10 +1385,10 @@ namespace QuietNoize.SaveKit
                 {
                     if (!handler.TryGetSnapshot(out var snapshot))
                     {
-                        exceptions.Add(new InvalidOperationException(
-                            $"Failed to create snapshot for GameObject '{handler.gameObject.name}' " +
-                            $"using '{handler.GetType().Name}'."
-                        ));
+                        LogWarning(
+                            $"Skipping GameObject '{handler.gameObject.name}' " +
+                            $"using '{handler.GetType().Name}': failed to create snapshot."
+                        );
 
                         continue;
                     }
@@ -1398,11 +1397,11 @@ namespace QuietNoize.SaveKit
                 }
                 catch (Exception ex)
                 {
-                    exceptions.Add(new InvalidOperationException(
-                        $"Failed to save GameObject '{handler.gameObject.name}' " +
-                        $"using '{handler.GetType().Name}'.",
-                        ex
-                    ));
+                    LogWarning(
+                        $"Skipping GameObject '{handler.gameObject.name}' " +
+                        $"using '{handler.GetType().Name}': {ex.Message}"
+                    );
+                    LogException(ex);
                 }
                 finally
                 {
@@ -1419,14 +1418,6 @@ namespace QuietNoize.SaveKit
             // Stage 3: Validation (90–95%)
 
             reportProgress(0.9f);
-
-            if (exceptions.Count > 0)
-            {
-                throw new AggregateException(
-                    "Failed to save scene because some objects could not be serialized.",
-                    exceptions
-                );
-            }
 
             reportProgress(0.95f);
 
@@ -1519,9 +1510,9 @@ namespace QuietNoize.SaveKit
 
                 if (!targetScene.IsValid() || !targetScene.isLoaded)
                 {
-                    throw new InvalidOperationException(
-                        $"Scene '{sceneName}' is not loaded."
-                    );
+                    LogWarning($"Scene '{sceneName}' is not loaded. Skipping restoration.");
+                    reportProgress(1f);
+                    yield break;
                 }
             }
 
@@ -1555,7 +1546,6 @@ namespace QuietNoize.SaveKit
                 ))
                 .ToArray();
 
-            var exceptions = new List<Exception>();
 
             var sortedGameObjectSnapshots = targetSceneSnapshot
                 .GameObjectSnapshots
@@ -1680,20 +1670,22 @@ namespace QuietNoize.SaveKit
                 {
                     if (string.IsNullOrWhiteSpace(snapshot.PrefabGuid))
                     {
-                        throw new InvalidOperationException(
-                            $"Unable to restore GameObject '{snapshot.Name}' (ID: {snapshot.Id}). " +
+                        LogWarning(
+                            $"Skipping restoration of GameObject '{snapshot.Name}' (ID: {snapshot.Id}). " +
                             "Prefab GUID is null or empty."
                         );
+                        continue;
                     }
 
                     if (assetRefRegistry == null
                         || !assetRefRegistry.TryGetValue(snapshot.PrefabGuid, out var asset)
                         || asset is not GameObject prefab)
                     {
-                        throw new InvalidOperationException(
-                            $"Unable to restore GameObject '{snapshot.Name}' (ID: {snapshot.Id}). " +
+                        LogWarning(
+                            $"Skipping restoration of GameObject '{snapshot.Name}' (ID: {snapshot.Id}). " +
                             $"Prefab was not found in the registry with GUID '{snapshot.PrefabGuid}'."
                         );
+                        continue;
                     }
 
                     Log(
@@ -1738,7 +1730,11 @@ namespace QuietNoize.SaveKit
                 }
                 catch (Exception ex)
                 {
-                    exceptions.Add(ex);
+                    LogWarning(
+                        $"Skipping restoration of GameObject '{snapshot.Name}' " +
+                        $"(ID: {snapshot.Id}): {ex.Message}"
+                    );
+                    LogException(ex);
                 }
                 finally
                 {
@@ -1771,7 +1767,11 @@ namespace QuietNoize.SaveKit
                 }
                 catch (Exception ex)
                 {
-                    exceptions.Add(ex);
+                    LogWarning(
+                        $"Failed to restore GameObject '{handler.gameObject.name}' " +
+                        $"(ID: {snapshot.Id}): {ex.Message}"
+                    );
+                    LogException(ex);
                 }
                 finally
                 {
@@ -1857,14 +1857,6 @@ namespace QuietNoize.SaveKit
             }
 
             reportProgress(0.99f);
-
-            if (exceptions.Count > 0)
-            {
-                throw new AggregateException(
-                    "Failed to load scene because some objects could not be deserialized.",
-                    exceptions
-                );
-            }
 
             reportProgress(1f);
             yield break;

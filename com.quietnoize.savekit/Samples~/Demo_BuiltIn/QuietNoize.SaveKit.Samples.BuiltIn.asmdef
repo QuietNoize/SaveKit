@@ -1,0 +1,17 @@
+{
+    "name": "QuietNoize.SaveKit.Samples.BuiltIn",
+    "rootNamespace": "QuietNoize.SaveKit.Samples.BuiltIn",
+    "references": [
+        "QuietNoize.SaveKit",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

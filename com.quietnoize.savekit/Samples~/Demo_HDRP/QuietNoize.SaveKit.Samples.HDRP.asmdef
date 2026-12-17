@@ -1,0 +1,17 @@
+{
+    "name": "QuietNoize.SaveKit.Samples.HDRP",
+    "rootNamespace": "QuietNoize.SaveKit.Samples.HDRP",
+    "references": [
+        "QuietNoize.SaveKit",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

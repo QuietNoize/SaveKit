@@ -153,7 +153,7 @@ namespace QuietNoize.SaveKit.Tests
 
             CollectionAssert.AreEqual(
                 new[] { "Value" },
-                serializer.ToSnapshot().Members.Select(member => member.Name).ToArray()
+                serializer.ToSnapshot(true).Members.Select(member => member.Name).ToArray()
             );
         }
 

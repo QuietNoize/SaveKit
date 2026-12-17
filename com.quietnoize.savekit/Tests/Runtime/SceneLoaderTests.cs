@@ -3,6 +3,7 @@ namespace QuietNoize.SaveKit.Tests
     using NUnit.Framework;
     using System;
     using System.Collections;
+    using System.Text.RegularExpressions;
     using System.Threading.Tasks;
     using UnityEngine;
     using UnityEngine.SceneManagement;
@@ -59,36 +60,37 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [UnityTest]
-        public IEnumerator UnloadSceneAsync_NotLoadedScene_FaultsAndRaisesEvents()
+        public IEnumerator UnloadSceneAdditiveAsync_NotLoadedScene_LogsWarningAndRaisesEvents()
         {
             int started = 0;
             int completed = 0;
             Action onStart = () => started++;
             Action onComplete = () => completed++;
 
-            SceneLoader.OnUnloadStarted += onStart;
-            SceneLoader.OnUnloadCompleted += onComplete;
+            SceneLoader.OnUnloadAdditiveStarted += onStart;
+            SceneLoader.OnUnloadAdditiveCompleted += onComplete;
 
             try
             {
-                Task task = SceneLoader.UnloadSceneAsync("MissingScene_" + Guid.NewGuid().ToString("N"));
+                LogAssert.Expect(LogType.Warning, new Regex("is not loaded\\. Skipping unload"));
+
+                Task task = SceneLoader.UnloadSceneAdditiveAsync("MissingScene_" + Guid.NewGuid().ToString("N"));
                 yield return new WaitUntil(() => task.IsCompleted);
 
-                Assert.IsTrue(task.IsFaulted);
-                Assert.IsInstanceOf<InvalidOperationException>(task.Exception.GetBaseException());
+                Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
                 Assert.AreEqual(1, started);
                 Assert.AreEqual(1, completed);
                 Assert.IsFalse(SceneLoader.IsBusy);
             }
             finally
             {
-                SceneLoader.OnUnloadStarted -= onStart;
-                SceneLoader.OnUnloadCompleted -= onComplete;
+                SceneLoader.OnUnloadAdditiveStarted -= onStart;
+                SceneLoader.OnUnloadAdditiveCompleted -= onComplete;
             }
         }
 
         [UnityTest]
-        public IEnumerator UnloadSceneAsync_LastLoadedScene_FaultsWithInvalidOperation()
+        public IEnumerator UnloadSceneAdditiveAsync_LastLoadedScene_LogsWarningAndSkips()
         {
             if (SceneManager.sceneCount > 1)
                 Assert.Ignore("More than one scene is currently loaded in the test runner.");
@@ -98,26 +100,26 @@ namespace QuietNoize.SaveKit.Tests
             Action onStart = () => started++;
             Action onComplete = () => completed++;
 
-            SceneLoader.OnUnloadStarted += onStart;
-            SceneLoader.OnUnloadCompleted += onComplete;
+            SceneLoader.OnUnloadAdditiveStarted += onStart;
+            SceneLoader.OnUnloadAdditiveCompleted += onComplete;
 
             try
             {
+                LogAssert.Expect(LogType.Warning, new Regex("last loaded scene"));
+
                 string activeSceneName = SceneManager.GetActiveScene().name;
-                Task task = SceneLoader.UnloadSceneAsync(activeSceneName);
+                Task task = SceneLoader.UnloadSceneAdditiveAsync(activeSceneName);
                 yield return new WaitUntil(() => task.IsCompleted);
 
-                Assert.IsTrue(task.IsFaulted);
-                Assert.IsInstanceOf<InvalidOperationException>(task.Exception.GetBaseException());
-                StringAssert.Contains("last loaded scene", task.Exception.GetBaseException().Message);
+                Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
                 Assert.AreEqual(1, started);
                 Assert.AreEqual(1, completed);
                 Assert.IsFalse(SceneLoader.IsBusy);
             }
             finally
             {
-                SceneLoader.OnUnloadStarted -= onStart;
-                SceneLoader.OnUnloadCompleted -= onComplete;
+                SceneLoader.OnUnloadAdditiveStarted -= onStart;
+                SceneLoader.OnUnloadAdditiveCompleted -= onComplete;
             }
         }
 

@@ -89,6 +89,7 @@ namespace QuietNoize.SaveKit.Tests
             );
 
             SetPrivate(handler, "m_order", order);
+            SetPrivate(handler, "m_isSceneObject", true);
 
             go.SetActive(true);
 

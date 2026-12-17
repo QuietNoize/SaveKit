@@ -81,15 +81,14 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [UnityTest]
-        public IEnumerator LoadSceneStateAsync_UnloadedScene_FaultsAndClearsBusy()
+        public IEnumerator LoadSceneStateAsync_UnloadedScene_SkipsGracefullyAndClearsBusy()
         {
             LogAssert.ignoreFailingMessages = true;
 
             Task task = SaveManager.LoadSceneStateAsync("UnloadedScene_" + Guid.NewGuid().ToString("N"));
             yield return new WaitUntil(() => task.IsCompleted);
 
-            Assert.IsTrue(task.IsFaulted);
-            Assert.IsInstanceOf<InvalidOperationException>(task.Exception.GetBaseException());
+            Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
             Assert.IsFalse(SaveManager.IsBusy);
         }
     }
