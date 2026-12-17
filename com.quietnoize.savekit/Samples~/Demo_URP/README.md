@@ -1,4 +1,4 @@
-# QuietNoize's SaveKit — Mini-Lab Demo (URP)
+# SaveKit — Mini-Lab Demo (URP)
 
 Stylized multi-room mini-lab puzzle demo with zero physics objects (`CharacterController` movement) and native **URP** materials.
 

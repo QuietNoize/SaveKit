@@ -1,4 +1,4 @@
-# QuietNoize's SaveKit for Unity
+# SaveKit for Unity
 <img src="logo.png" width="256">
 
 ![Unity](https://img.shields.io/badge/Unity-6%2B-222222?logo=unity)
@@ -398,7 +398,7 @@ SaveKit includes three render-pipeline variants of the **Mini-Lab Demo** under `
 - **Mini-Lab Demo (URP)** (`Samples~/Demo_URP`) — stylized multi-room mini-lab demo with URP/Lit materials.
 - **Mini-Lab Demo (HDRP)** (`Samples~/Demo_HDRP`) — stylized multi-room mini-lab demo with HDRP/Lit materials.
 
-To import a demo, open **Window → Package Manager**, select **QuietNoize's SaveKit**, expand **Samples**, and click **Import** next to your render pipeline. Unity imports the sample into `Assets/Samples/QuietNoize's SaveKit/<version>/<sample name>/`.
+To import a demo, open **Window → Package Manager**, select **SaveKit**, expand **Samples**, and click **Import** next to your render pipeline. Unity imports the sample into `Assets/Samples/SaveKit/<version>/<sample name>/`.
 
 ## Tests
 

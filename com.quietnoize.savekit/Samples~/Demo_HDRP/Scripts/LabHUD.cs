@@ -465,7 +465,7 @@ namespace QuietNoize.SaveKit.Samples.HDRP
 
             // Header bar
             GameObject header = MakeRow(modal.transform, 12f, 52f, false);
-            Text title = MakeText(header.transform, "<b>QuietNoize's SaveKit — Mini-Lab Menu</b>", 28, TxtMain, TextAnchor.MiddleLeft, true);
+            Text title = MakeText(header.transform, "<b>SaveKit — Mini-Lab Menu</b>", 28, TxtMain, TextAnchor.MiddleLeft, true);
             title.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             Button closeBtn = MakeBtn(header.transform, "Close [Tab]", BtnDefault, () => SetMenuOpen(false), 20);
             LayoutElement closeLe = closeBtn.gameObject.AddComponent<LayoutElement>();

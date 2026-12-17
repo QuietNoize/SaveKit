@@ -1,4 +1,4 @@
-# QuietNoize's SaveKit — Mini-Lab Demo (HDRP)
+# SaveKit — Mini-Lab Demo (HDRP)
 
 Stylized multi-room mini-lab puzzle demo with zero physics objects (`CharacterController` movement) and native **HDRP** materials.
 

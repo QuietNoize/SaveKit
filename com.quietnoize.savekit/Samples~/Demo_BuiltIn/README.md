@@ -1,4 +1,4 @@
-# QuietNoize's SaveKit — Mini-Lab Demo (Built-In)
+# SaveKit — Mini-Lab Demo (Built-In)
 
 Stylized multi-room mini-lab puzzle demo with zero physics objects (`CharacterController` movement) and native **BuiltIn** materials.
 
