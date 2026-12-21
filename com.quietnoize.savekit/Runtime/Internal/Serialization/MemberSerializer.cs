@@ -82,6 +82,31 @@ namespace QuietNoize.SaveKit.Internal.Serialization
             );
         }
 
+        internal void ResetToInitial(Component component)
+        {
+            if (!TryGetCompatibleMember(component, out MemberInfo memberInfo))
+                return;
+
+            Type memberType = MemberType;
+
+            if (IsCollection(memberType) || IsDictionary(memberType))
+                return;
+
+            Type nullableType = memberType != null
+                ? Nullable.GetUnderlyingType(memberType)
+                : null;
+
+            if (m_initialValue == null &&
+                memberType != null &&
+                memberType.IsValueType &&
+                nullableType == null)
+            {
+                return;
+            }
+
+            SetMemberValue(component, memberInfo, m_initialValue);
+        }
+
         internal void ApplySnapshot(
             Component component,
             MemberSnapshotBase snapshot)

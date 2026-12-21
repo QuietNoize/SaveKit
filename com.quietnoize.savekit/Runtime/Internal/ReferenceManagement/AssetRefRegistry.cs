@@ -147,6 +147,7 @@ namespace QuietNoize.SaveKit.Internal.ReferenceManagement
             typeof(TextAsset),
             typeof(UnityEditor.DefaultAsset),
             typeof(UnityEditor.SceneAsset),
+            typeof(Identity.GameIdentityAsset)
         };
 
         internal static event Action SettingsChanged;
@@ -318,7 +319,7 @@ namespace QuietNoize.SaveKit.Internal.ReferenceManagement
             string guid;
             do
             {
-                guid = System.Guid.NewGuid().ToString();
+                guid = Guid.NewGuid().ToString();
             }
             while (m_refDict.ContainsKey(guid));
 
@@ -358,6 +359,12 @@ namespace QuietNoize.SaveKit.Internal.ReferenceManagement
 
         internal bool RemoveMissing()
         {
+            if (UnityEditor.EditorApplication.isCompiling
+                || UnityEditor.EditorApplication.isUpdating)
+            {
+                return false;
+            }
+
             bool removed = m_refs.RemoveAll(
                 a => a == null || a.Asset == null) > 0;
 
@@ -390,6 +397,11 @@ namespace QuietNoize.SaveKit.Internal.ReferenceManagement
                 return null;
 
             UnityEditor.EditorUtility.SetDirty(this);
+            UnityEditor.EditorApplication.delayCall += () =>
+            {
+                if (this != null)
+                    UnityEditor.AssetDatabase.SaveAssetIfDirty(this);
+            };
 
             TryGetKey(asset, out key);
             return key;

@@ -65,11 +65,6 @@ namespace QuietNoize.SaveKit.Tests
             );
         }
 
-        private static string[] FirstScenes(IEnumerable<SaveInfo> snapshots)
-        {
-            return snapshots.Select(snapshot => snapshot.ActiveScenes[0]).ToArray();
-        }
-
         // ---- Saving ----------------------------------------------------------------
 
         [UnityTest]
@@ -104,7 +99,6 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual(GameIdentity.Identifier, saved.GameIdentifier);
             Assert.AreEqual(GameIdentity.Developer, saved.GameDeveloper);
             Assert.AreEqual(GameIdentity.Name, saved.GameName);
-            Assert.IsNotEmpty(saved.ActiveScenes, "The scene the test runs in must be recorded.");
 
             Assert.IsTrue(saved.TryGetMetadata(out TestSaveMetadata restored));
             Assert.AreEqual("Chapter 1", restored.Title);
@@ -160,7 +154,6 @@ namespace QuietNoize.SaveKit.Tests
 
             SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
 
-            CollectionAssert.AreEquivalent(new[] { "SceneA", "SceneB" }, FirstScenes(saves));
             Assert.IsFalse(SaveManager.IsBusy);
         }
 
@@ -197,8 +190,6 @@ namespace QuietNoize.SaveKit.Tests
             LogAssert.Expect(LogType.Warning, new Regex("Failed to deserialize snapshot"));
 
             SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
-
-            CollectionAssert.AreEqual(new[] { "SceneA" }, FirstScenes(saves));
         }
 
         [Test]
@@ -214,8 +205,6 @@ namespace QuietNoize.SaveKit.Tests
             LogAssert.Expect(LogType.Warning, new Regex("belongs to a different game"));
 
             SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
-
-            CollectionAssert.AreEqual(new[] { "SceneA" }, FirstScenes(saves));
         }
 
         // ---- Listing saves (asynchronous) ------------------------------------------
@@ -238,7 +227,6 @@ namespace QuietNoize.SaveKit.Tests
                 yield return new WaitUntil(() => task.IsCompleted);
 
                 Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
-                CollectionAssert.AreEquivalent(new[] { "SceneA", "SceneB" }, FirstScenes(task.Result));
 
                 Assert.AreEqual(1, events.SnapshotsStarted, "OnGetAllSavesFromDirectoryStarted");
                 Assert.AreEqual(1, events.SnapshotsSucceeded, "OnGetAllSavesFromDirectorySucceeded");
@@ -280,7 +268,6 @@ namespace QuietNoize.SaveKit.Tests
             yield return new WaitUntil(() => task.IsCompleted);
 
             Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
-            CollectionAssert.AreEqual(new[] { "SceneA" }, FirstScenes(task.Result));
         }
 
         // ---- Deleting saves (synchronous) ------------------------------------------

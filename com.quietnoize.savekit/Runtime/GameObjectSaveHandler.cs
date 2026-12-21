@@ -22,9 +22,29 @@ namespace QuietNoize.SaveKit
     [AddComponentMenu("SaveKit/GameObject Save Handler"), DisallowMultipleComponent]
     public sealed class GameObjectSaveHandler : SaveHandlerBase
     {
+        /// <summary>
+        /// Controls how <see cref="IPreLoadHandler"/> and <see cref="IPostLoadHandler"/> callbacks
+        /// are invoked when restoring component snapshots.
+        /// </summary>
+        internal enum LoadCallbackMode
+        {
+            /// <summary>
+            /// Calls <c>OnPreLoad</c> for all components, applies all snapshots,
+            /// then calls <c>OnPostLoad</c> for all components.
+            /// </summary>
+            Batched,
+
+            /// <summary>
+            /// Calls <c>OnPreLoad</c>, applies the snapshot, and calls <c>OnPostLoad</c>
+            /// for each component individually in order.
+            /// </summary>
+            PerComponent
+        }
+
         [SerializeField] private IdentifierBase m_identifier;
         [SerializeField] private string m_prefabGuid;
         [SerializeField] private int m_order = 0;
+        [SerializeField] private LoadCallbackMode m_loadCallbackMode = LoadCallbackMode.Batched;
         [SerializeReference] private List<ComponentSerializerDefinition> m_componentDefinitions = new();
         [SerializeField, HideInInspector] private bool m_isSceneObject;
 
@@ -174,6 +194,7 @@ namespace QuietNoize.SaveKit
             }
 
             List<Component> assignedComponents = new();
+            List<(ComponentSerializer Serializer, ComponentSnapshot Snapshot)> resolvedEntries = new(snapshots.Length);
 
             foreach (var snapshot in snapshots)
             {
@@ -234,10 +255,34 @@ namespace QuietNoize.SaveKit
 
                 assignedComponents.Add(component);
                 componentSerializer.OverrideComponent(component);
+                resolvedEntries.Add((componentSerializer, snapshot));
+            }
 
-                componentSerializer.OnPreLoad();
-                componentSerializer.ApplySnapshot(snapshot);
-                componentSerializer.OnPostLoad();
+            if (m_loadCallbackMode == LoadCallbackMode.PerComponent)
+            {
+                foreach (var (serializer, snapshot) in resolvedEntries)
+                {
+                    serializer.OnPreLoad();
+                    serializer.ApplySnapshot(snapshot);
+                    serializer.OnPostLoad();
+                }
+
+                return;
+            }
+
+            foreach (var (serializer, _) in resolvedEntries)
+            {
+                serializer.OnPreLoad();
+            }
+
+            foreach (var (serializer, snapshot) in resolvedEntries)
+            {
+                serializer.ApplySnapshot(snapshot);
+            }
+
+            foreach (var (serializer, _) in resolvedEntries)
+            {
+                serializer.OnPostLoad();
             }
         }
 
@@ -321,12 +366,16 @@ namespace QuietNoize.SaveKit
 
             if (!EditorUtility.IsPersistent(this) && gameObject.scene.IsValid())
             {
-                var prefabStage = PrefabStageUtility.GetCurrentPrefabStage();
-                bool isInPrefabStage = prefabStage != null && prefabStage.IsPartOfPrefabContents(gameObject);
+                bool isInPrefabStage = PrefabStageUtility.GetPrefabStage(gameObject) != null;
 
                 if (!isInPrefabStage && !m_isSceneObject)
                 {
                     m_isSceneObject = true;
+                    EditorUtility.SetDirty(this);
+                }
+                else if (isInPrefabStage && m_isSceneObject)
+                {
+                    m_isSceneObject = false;
                     EditorUtility.SetDirty(this);
                 }
             }
@@ -369,12 +418,11 @@ namespace QuietNoize.SaveKit
             if (registry == null)
                 return;
 
-            string guid = registry.GetOrAddKey(prefabAsset);
-
-            if (string.IsNullOrEmpty(guid) || m_prefabGuid == guid)
+            if (!registry.TryGetKey(prefabAsset, out string guid) || string.IsNullOrEmpty(guid) || m_prefabGuid == guid)
                 return;
 
             m_prefabGuid = guid;
+            EditorUtility.SetDirty(this);
         }
 #endif
 

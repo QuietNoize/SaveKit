@@ -100,16 +100,19 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                 );
             }
 
-            foreach (var memberSnapshots in snapshot.Members)
+            foreach (var member in m_members)
             {
-                var member = m_members.FirstOrDefault(
-                    f => f.Name == memberSnapshots.Name
+                var memberSnapshot = snapshot.Members?.FirstOrDefault(
+                    f => f.Name == member.Name
                 );
 
-                if (member == null)
+                if (memberSnapshot == null)
+                {
+                    member.ResetToInitial(m_component);
                     continue;
+                }
 
-                member.ApplySnapshot(m_component, memberSnapshots);
+                member.ApplySnapshot(m_component, memberSnapshot);
             }
 
             switch (m_component)

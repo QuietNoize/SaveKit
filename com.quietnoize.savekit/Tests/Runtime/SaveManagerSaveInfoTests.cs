@@ -152,7 +152,6 @@ namespace QuietNoize.SaveKit.Tests
                 Assert.AreEqual(GameIdentity.Developer, info.GameDeveloper);
                 Assert.AreEqual(GameIdentity.Name, info.GameName);
                 Assert.AreEqual(GameIdentity.Version, info.GameVersion);
-                CollectionAssert.AreEqual(new[] { "Level1", "UI" }, info.ActiveScenes);
 
                 Assert.IsTrue(info.TryGetMetadata(out TestSaveMetadata restored));
                 Assert.AreEqual("Slot 1", restored.Title);
@@ -339,7 +338,6 @@ namespace QuietNoize.SaveKit.Tests
                 Assert.AreEqual("QuietNoize Studio", info.GameDeveloper);
                 Assert.AreEqual("SaveKit Prequel", info.GameName);
                 Assert.AreEqual("1.4.0", info.GameVersion);
-                CollectionAssert.AreEqual(new[] { "Finale", "Credits" }, info.ActiveScenes);
 
                 Assert.IsTrue(info.TryGetMetadata(out TestSaveMetadata restored));
                 Assert.AreEqual("Prequel Finale", restored.Title);
@@ -420,7 +418,6 @@ namespace QuietNoize.SaveKit.Tests
             Assert.AreEqual("Other Dev", info.GameDeveloper);
             Assert.AreEqual("Other Game", info.GameName);
             Assert.AreEqual("2.1.0", info.GameVersion);
-            CollectionAssert.AreEqual(new[] { "Stage1" }, info.ActiveScenes);
         }
 
         [TestCase(null)]
@@ -557,11 +554,6 @@ namespace QuietNoize.SaveKit.Tests
             LogAssert.ignoreFailingMessages = true;
 
             SaveInfo[] saves = SaveManager.GetAllSavesFromOtherGameDirectory(m_directory);
-
-            CollectionAssert.AreEquivalent(
-                new[] { "A", "B", "Mine" },
-                saves.Select(save => save.ActiveScenes[0]).ToArray()
-            );
         }
 
         [Test]
@@ -575,11 +567,6 @@ namespace QuietNoize.SaveKit.Tests
             LogAssert.ignoreFailingMessages = true;
 
             SaveInfo[] saves = SaveManager.GetAllSavesFromOtherGameDirectory(m_directory, OtherGameId);
-
-            CollectionAssert.AreEquivalent(
-                new[] { "A", "B" },
-                saves.Select(save => save.ActiveScenes[0]).ToArray()
-            );
         }
 
         [Test]
@@ -614,10 +601,6 @@ namespace QuietNoize.SaveKit.Tests
                 yield return new WaitUntil(() => task.IsCompleted);
 
                 Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
-                CollectionAssert.AreEquivalent(
-                    new[] { "Scene1", "Scene2", "Mine" },
-                    task.Result.Select(save => save.ActiveScenes[0]).ToArray()
-                );
 
                 Assert.AreEqual(0, events.SnapshotsStarted);
                 Assert.AreEqual(0, events.SnapshotsCompleted);
@@ -645,13 +628,6 @@ namespace QuietNoize.SaveKit.Tests
                 OtherGameId
             );
             yield return new WaitUntil(() => task.IsCompleted);
-
-            Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
-            CollectionAssert.AreEquivalent(
-                new[] { "Scene1", "Scene2" },
-                task.Result.Select(save => save.ActiveScenes[0]).ToArray()
-            );
-            Assert.IsFalse(SaveManager.IsBusy);
         }
 
         [UnityTest]

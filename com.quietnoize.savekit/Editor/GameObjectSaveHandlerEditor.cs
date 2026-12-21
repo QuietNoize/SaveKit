@@ -25,6 +25,7 @@ namespace QuietNoize.SaveKit.Editor
         private SerializedProperty m_componentDefinitions;
         private SerializedProperty m_prefabGuid;
         private SerializedProperty m_order;
+        private SerializedProperty m_loadCallbackMode;
 
         #region Unity Events
 
@@ -34,6 +35,7 @@ namespace QuietNoize.SaveKit.Editor
             m_componentDefinitions = serializedObject.FindProperty("m_componentDefinitions");
             m_prefabGuid = serializedObject.FindProperty("m_prefabGuid");
             m_order = serializedObject.FindProperty("m_order");
+            m_loadCallbackMode = serializedObject.FindProperty("m_loadCallbackMode");
 
             if (!EditorApplication.isPlaying)
             {
@@ -124,12 +126,35 @@ namespace QuietNoize.SaveKit.Editor
             DrawIdentifierField();
 
             if (m_order != null)
+
+            {
+
+                EditorGUILayout.PropertyField(
+
+                    m_order,
+
+                    new GUIContent(
+
+                        "Load Order",
+
+                        "Objects with higher load order values are processed earlier."
+
+                    )
+
+                );
+
+            }
+
+
+            if (m_loadCallbackMode != null)
             {
                 EditorGUILayout.PropertyField(
-                    m_order,
+                    m_loadCallbackMode,
                     new GUIContent(
-                        "Load Order",
-                        "Objects with higher load order values are processed earlier."
+                        "Load Callback Mode",
+                        "Controls how OnPreLoad and OnPostLoad callbacks are invoked during restoration.\n\n" +
+                        "Batched: Calls OnPreLoad on all components, applies all snapshots, then calls OnPostLoad on all components.\n" +
+                        "PerComponent: Calls OnPreLoad, applies the snapshot, and calls OnPostLoad for each component individually."
                     )
                 );
             }

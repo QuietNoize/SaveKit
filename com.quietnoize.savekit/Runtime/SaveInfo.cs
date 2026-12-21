@@ -1,7 +1,9 @@
 namespace QuietNoize.SaveKit
 {
+    using QuietNoize.SaveKit.Internal.Data;
     using System;
     using System.IO;
+    using UnityEngine;
 
     /// <summary>
     /// Represents lightweight metadata and file location details for a saved game.
@@ -16,63 +18,70 @@ namespace QuietNoize.SaveKit
     /// </remarks>
     public readonly struct SaveInfo
     {
+        [SerializeField, HideInInspector] private readonly string m_gameIdentifier;
+        [SerializeField, HideInInspector] private readonly string m_gameDeveloper;
+        [SerializeField, HideInInspector] private readonly string m_gameName;
+        [SerializeField, HideInInspector] private readonly string m_gameVersion;
+        [SerializeReference, HideInInspector] private readonly object m_metadata;
+        [SerializeField, HideInInspector] private readonly long m_savedAtUnixMs;
+        private readonly string m_filePath;
+
         /// <summary>
         /// Gets the title of the save (file name without extension).
         /// </summary>
-        public string SaveTitle { get; }
+        public string SaveTitle => Path.GetFileNameWithoutExtension(m_filePath);
 
         /// <summary>
         /// Gets the application identifier associated with the save.
         /// </summary>
-        public string GameIdentifier { get; }
+        public string GameIdentifier => m_gameIdentifier;
 
         /// <summary>
         /// Gets the gameDev name at the time the save was created.
         /// </summary>
-        public string GameDeveloper { get; }
+        public string GameDeveloper => m_gameDeveloper;
 
         /// <summary>
         /// Gets the game name at the time the save was created.
         /// </summary>
-        public string GameName { get; }
+        public string GameName => m_gameName;
 
         /// <summary>
         /// Gets the game version at the time the save was created.
         /// </summary>
-        public string GameVersion { get; }
-
-        /// <summary>
-        /// Gets the names of the scenes that were active when the save was created.
-        /// </summary>
-        public string[] ActiveScenes { get; }
+        public string GameVersion => m_gameVersion;
 
         /// <summary>
         /// Gets the custom metadata object associated with the save, if any.
         /// </summary>
-        public object Metadata { get; }
+        public object Metadata => m_metadata;
+
+        /// <summary>
+        /// Gets the local date and time when the save was created.
+        /// </summary>
+        public DateTimeOffset SavedAt => DateTimeOffset.FromUnixTimeMilliseconds(m_savedAtUnixMs).ToLocalTime();
 
         /// <summary>
         /// Gets the full path to the save file on disk.
         /// </summary>
-        public string FilePath { get; }
+        public string FilePath => m_filePath;
 
         internal SaveInfo(
             string gameIdentifier,
             string gameDeveloper,
             string gameName,
             string gameVersion,
-            string[] activeScenes,
             object metadata,
+            long savedAt,
             string filePath)
         {
-            SaveTitle = Path.GetFileNameWithoutExtension(filePath);
-            GameIdentifier = gameIdentifier;
-            GameDeveloper = gameDeveloper;
-            GameName = gameName;
-            GameVersion = gameVersion;
-            ActiveScenes = activeScenes;
-            Metadata = metadata;
-            FilePath = filePath;
+            m_gameIdentifier = gameIdentifier;
+            m_gameDeveloper = gameDeveloper;
+            m_gameName = gameName;
+            m_gameVersion = gameVersion;
+            m_savedAtUnixMs = savedAt;
+            m_metadata = metadata;
+            m_filePath = filePath;
         }
 
         /// <summary>

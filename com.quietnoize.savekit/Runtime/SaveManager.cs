@@ -20,52 +20,13 @@ namespace QuietNoize.SaveKit
     /// </summary>
     public static class SaveManager
     {
-        #region Private State
-
         private class Runner : MonoBehaviour { }
-
-        [Serializable]
-        private struct SaveHeader
-        {
-            [SerializeField] private string m_gameIdentifier;
-            [SerializeField] private string m_gameDeveloper;
-            [SerializeField] private string m_gameName;
-            [SerializeField] private string m_gameVersion;
-            [SerializeField] private string[] m_activeScenes;
-
-            internal string GameIdentifier => m_gameIdentifier;
-
-            internal SaveInfo ToSaveInfo(string filePath, object metadata)
-            {
-                return new SaveInfo(
-                    m_gameIdentifier,
-                    m_gameDeveloper,
-                    m_gameName,
-                    m_gameVersion,
-                    m_activeScenes,
-                    metadata,
-                    filePath
-                );
-            }
-        }
-
-        // The metadata is read separately because its type is looked up by name, and a save
-        // of another game may carry a type this game does not have.
-        [Serializable]
-        private struct SaveMetadata
-        {
-            [SerializeReference] private object m_metadata;
-
-            public object Metadata => m_metadata;
-        }
 
         private static Runner s_runner;
         private static List<SceneSnapshot> s_sceneSnapshots = new();
         private static Task s_currentTask;
         private static string s_currentOperationName;
         private static bool s_isBusy;
-
-        #endregion
 
         #region Events
 
@@ -657,19 +618,8 @@ namespace QuietNoize.SaveKit
 
                 foreach (var pair in fileDict)
                 {
-                    if (!JsonSaveSerializer.TryFromJson<GameSnapshot>(pair.Value, out var snapshot))
-                    {
-                        LogWarning($"Failed to deserialize snapshot at '{pair.Key}'");
-                        continue;
-                    }
-
-                    if (snapshot.GameIdentifier != GameIdentity.Identifier)
-                    {
-                        LogWarning($"The save file belongs to a different game: {snapshot.GameIdentifier}.");
-                        continue;
-                    }
-
-                    results.Add(snapshot.ToSaveInfo(pair.Key));
+                    if (TryReadSaveInfo(pair.Value, pair.Key, GameIdentity.Identifier, out var saveInfo))
+                        results.Add(saveInfo);
                 }
 
                 Log(
@@ -1076,25 +1026,8 @@ namespace QuietNoize.SaveKit
 
             foreach (var pair in fileDict)
             {
-                try
-                {
-                    if (!JsonSaveSerializer.TryFromJson<GameSnapshot>(pair.Value, out var snapshot))
-                    {
-                        LogWarning($"Failed to deserialize snapshot at '{pair.Key}'");
-                    }
-                    else if (snapshot.GameIdentifier != GameIdentity.Identifier)
-                    {
-                        LogWarning($"The save file belongs to a different game: {snapshot.GameIdentifier}.");
-                    }
-                    else
-                    {
-                        results.Add(snapshot.ToSaveInfo(pair.Key));
-                    }
-                }
-                catch (Exception ex)
-                {
-                    LogWarning($"Failed to deserialize snapshot at '{pair.Key}': {ex.Message}");
-                }
+                if (TryReadSaveInfo(pair.Value, pair.Key, GameIdentity.Identifier, out var saveInfo))
+                    results.Add(saveInfo);
 
                 processed++;
                 reporter?.Report((float)processed / total);
@@ -1233,18 +1166,26 @@ namespace QuietNoize.SaveKit
             string filePath,
             string gameIdentifier)
         {
-            SaveHeader header = JsonSaveSerializer.FromJson<SaveHeader>(json);
+            SaveInfo saveInfo = JsonSaveSerializer.FromJson<SaveInfo>(json);
 
             if (!string.IsNullOrWhiteSpace(gameIdentifier) &&
-                !string.Equals(header.GameIdentifier, gameIdentifier, StringComparison.Ordinal))
+                !string.Equals(saveInfo.GameIdentifier, gameIdentifier, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
-                    $"The save file belongs to a different game: '{header.GameIdentifier}' " +
+                    $"The save file belongs to a different game: '{saveInfo.GameIdentifier}' " +
                     $"(expected '{gameIdentifier}')."
                 );
             }
 
-            return header.ToSaveInfo(filePath, ReadMetadata(json, filePath));
+            return new SaveInfo(
+                saveInfo.GameIdentifier,
+                saveInfo.GameDeveloper,
+                saveInfo.GameName,
+                saveInfo.GameVersion,
+                saveInfo.Metadata,
+                saveInfo.SavedAt.ToUnixTimeMilliseconds(),
+                filePath
+            );
         }
 
         private static bool TryReadSaveInfo(
@@ -1264,23 +1205,6 @@ namespace QuietNoize.SaveKit
 
                 saveInfo = default;
                 return false;
-            }
-        }
-
-        private static object ReadMetadata(string json, string filePath)
-        {
-            try
-            {
-                return JsonSaveSerializer.FromJson<SaveMetadata>(json).Metadata;
-            }
-            catch (Exception ex)
-            {
-                LogWarning(
-                    $"The metadata of the save at '{filePath}' could not be read " +
-                    $"and is returned as null: {ex.Message}"
-                );
-
-                return null;
             }
         }
 
@@ -1759,6 +1683,19 @@ namespace QuietNoize.SaveKit
 
             foreach (var (handler, snapshot) in objectsToRestore)
             {
+                if (handler == null)
+                {
+                    LogWarning(
+                        $"Skipping restoration of GameObject '{snapshot.Name}' " +
+                        $"(ID: {snapshot.Id}): target GameObjectSaveHandler was destroyed before restoration."
+                    );
+                    restoredObjects++;
+                    reportProgress(
+                        0.52f + 0.1f * restoredObjects / Mathf.Max(1, totalObjectsToRestore)
+                    );
+                    continue;
+                }
+
                 try
                 {
                     handler.gameObject.name = snapshot.Name;
@@ -1768,7 +1705,7 @@ namespace QuietNoize.SaveKit
                 catch (Exception ex)
                 {
                     LogWarning(
-                        $"Failed to restore GameObject '{handler.gameObject.name}' " +
+                        $"Failed to restore GameObject '{(handler != null ? handler.gameObject.name : snapshot.Name)}' " +
                         $"(ID: {snapshot.Id}): {ex.Message}"
                     );
                     LogException(ex);
