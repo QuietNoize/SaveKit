@@ -36,10 +36,23 @@ namespace QuietNoize.SaveKit.Internal.Serialization
 
         internal static T FromJson<T>(string json)
         {
-            return (T)FromJson(json, typeof(T));
+            return (T)FromJson(json, typeof(T), null);
+        }
+
+        internal static T FromJson<T>(string json, Action<string> onUnresolvedReference)
+        {
+            return (T)FromJson(json, typeof(T), onUnresolvedReference);
         }
 
         internal static object FromJson(string json, Type type)
+        {
+            return FromJson(json, type, null);
+        }
+
+        internal static object FromJson(
+            string json,
+            Type type,
+            Action<string> onUnresolvedReference)
         {
             if (string.IsNullOrWhiteSpace(json))
                 throw new ArgumentException(
@@ -51,7 +64,7 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                 throw new ArgumentNullException(nameof(type));
 
             object parsed = JsonParser.Parse(json);
-            var context = new ReadContext(parsed);
+            var context = new ReadContext(parsed, onUnresolvedReference);
             return context.DeserializeRoot(parsed, type);
         }
 
@@ -610,9 +623,11 @@ namespace QuietNoize.SaveKit.Internal.Serialization
         {
             private readonly Dictionary<long, Dictionary<string, object>> m_refEntries = new();
             private readonly Dictionary<long, object> m_resolvedRefs = new();
+            private readonly Action<string> m_onUnresolvedReference;
 
-            public ReadContext(object rootParsed)
+            public ReadContext(object rootParsed, Action<string> onUnresolvedReference = null)
             {
+                m_onUnresolvedReference = onUnresolvedReference;
                 if (rootParsed is not Dictionary<string, object> rootDict)
                     return;
 
@@ -738,9 +753,16 @@ namespace QuietNoize.SaveKit.Internal.Serialization
                 );
 
                 if (concreteType == null)
-                    throw new TypeLoadException(
-                        $"Unable to resolve [SerializeReference] type '{nsObj}.{clsObj}, {asmObj}'."
-                    );
+                {
+                    string message = $"Unable to resolve [SerializeReference] type '{nsObj}.{clsObj}, {asmObj}'.";
+                    if (m_onUnresolvedReference != null)
+                    {
+                        m_onUnresolvedReference(message);
+                        return null;
+                    }
+
+                    throw new TypeLoadException(message);
+                }
 
                 object instance = CreateInstance(concreteType);
                 m_resolvedRefs[rid] = instance;

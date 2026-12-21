@@ -154,6 +154,7 @@ namespace QuietNoize.SaveKit.Tests
 
             SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
 
+            CollectionAssert.AreEquivalent(new[] { "a", "b" }, saves.Select(s => s.SaveTitle).ToArray());
             Assert.IsFalse(SaveManager.IsBusy);
         }
 
@@ -187,9 +188,11 @@ namespace QuietNoize.SaveKit.Tests
             WriteSave("good.json", "SceneA");
             File.WriteAllText(PathFor("broken.json"), "{ this is not json");
 
-            LogAssert.Expect(LogType.Warning, new Regex("Failed to deserialize snapshot"));
+            LogAssert.Expect(LogType.Warning, new Regex("Skipping the save at"));
 
             SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
+
+            CollectionAssert.AreEqual(new[] { "good" }, saves.Select(s => s.SaveTitle).ToArray());
         }
 
         [Test]
@@ -205,6 +208,8 @@ namespace QuietNoize.SaveKit.Tests
             LogAssert.Expect(LogType.Warning, new Regex("belongs to a different game"));
 
             SaveInfo[] saves = SaveManager.GetAllSavesFromDirectory(m_directory);
+
+            CollectionAssert.AreEqual(new[] { "mine" }, saves.Select(s => s.SaveTitle).ToArray());
         }
 
         // ---- Listing saves (asynchronous) ------------------------------------------
@@ -227,6 +232,7 @@ namespace QuietNoize.SaveKit.Tests
                 yield return new WaitUntil(() => task.IsCompleted);
 
                 Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
+                CollectionAssert.AreEquivalent(new[] { "a", "b" }, task.Result.Select(s => s.SaveTitle).ToArray());
 
                 Assert.AreEqual(1, events.SnapshotsStarted, "OnGetAllSavesFromDirectoryStarted");
                 Assert.AreEqual(1, events.SnapshotsSucceeded, "OnGetAllSavesFromDirectorySucceeded");
@@ -268,6 +274,7 @@ namespace QuietNoize.SaveKit.Tests
             yield return new WaitUntil(() => task.IsCompleted);
 
             Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
+            CollectionAssert.AreEqual(new[] { "mine" }, task.Result.Select(s => s.SaveTitle).ToArray());
         }
 
         // ---- Deleting saves (synchronous) ------------------------------------------

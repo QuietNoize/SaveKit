@@ -126,25 +126,15 @@ namespace QuietNoize.SaveKit.Editor
             DrawIdentifierField();
 
             if (m_order != null)
-
             {
-
                 EditorGUILayout.PropertyField(
-
                     m_order,
-
                     new GUIContent(
-
                         "Load Order",
-
-                        "Objects with higher load order values are processed earlier."
-
+                        "Objects with lower load order values are processed earlier."
                     )
-
                 );
-
             }
-
 
             if (m_loadCallbackMode != null)
             {

@@ -13,9 +13,9 @@
 - Per-component, per-field selection of what gets saved (including multiple components of the same type and components on child objects)
 - Saves references to assets (`ScriptableObject`, prefabs, materials, etc.) via `AssetRefRegistry`, as well as scene `GameObject` and `Component` references
 - Destroyed and runtime-spawned objects are tracked without requiring `Assets/Resources`
-- Per-component `On Pre Load` / `On Post Load` UnityEvents and script callbacks
+- Per-component `On Pre Load` / `On Post Load` UnityEvents and script callbacks, with configurable `Batched` or `PerComponent` callback order
 - Custom serializer definitions for components that need special handling
-- Async API with progress callbacks, optional GZip compression, custom save metadata, save browsing, and version/identifier checks
+- Async API with progress callbacks, optional GZip compression, custom save metadata, save timestamps, save browsing, and version/identifier checks
 
 ## Table of Contents
 
@@ -71,7 +71,10 @@ For every object whose state you want to save:
    - **Guid Identifier**: globally unique, the default choice for scene objects.
    - **String Identifier**: based on the object name (`Chest`, `Chest (1)`, …).
 3. *(Optional)* Set **Load Order**. Objects are processed in ascending order, so lower values go first.
-4. Under **Components to Save**, click **+ Track Component** and tick the members you want to persist (use the search bar or **All** / **None** buttons to filter and toggle fields).
+4. *(Optional)* Set **Load Callback Mode** to control how `OnPreLoad` and `OnPostLoad` callbacks run during restoration:
+   - **Batched** *(default)*: calls `OnPreLoad` on all components, applies all snapshots, then calls `OnPostLoad` on all components.
+   - **PerComponent**: calls `OnPreLoad`, applies the snapshot, and calls `OnPostLoad` for each component individually in order.
+5. Under **Components to Save**, click **+ Track Component** and tick the members you want to persist (use the search bar or **All** / **None** buttons to filter and toggle fields).
    - `Transform` is supported out of the box, and any `MonoBehaviour` works automatically.
    - Multiple components of the same type on a single `GameObject` are supported and tracked by local number (`#0`, `#1`, …).
    - `GameObject.activeSelf` and component `enabled` state (`Behaviour`, `Renderer`, `Collider`) are saved and restored automatically.
@@ -183,7 +186,7 @@ SaveInfo[] saves = await SaveManager.GetAllSavesFromDirectoryAsync(saveDirectory
 
 foreach (SaveInfo save in saves)
 {
-    Debug.Log($"{save.SaveTitle} ({save.GameName} {save.GameVersion}) — {save.FilePath}");
+    Debug.Log($"{save.SaveTitle} ({save.GameName} {save.GameVersion}, {save.SavedAt:g}) — {save.FilePath}");
 
     if (save.TryGetMetadata(out SaveMetadata meta))
         Debug.Log($"Chapter: {meta.Chapter}, Playtime: {meta.PlaytimeSeconds}s");
@@ -194,7 +197,7 @@ await SaveManager.LoadGameAsync(saves[0]);
 await SaveManager.LoadGameAsync(saves[0], p => progressBar.value = p, ignoreVersionMismatch: false);
 ```
 
-`SaveInfo` exposes `SaveTitle` (the save file name without extension), `GameIdentifier`, `GameDeveloper`, `GameName`, `GameVersion`, `ActiveScenes`, `Metadata`, `FilePath`, `GetMetadata<T>()`, and `TryGetMetadata<T>(out T metadata)`. Both `GetAllSavesFromDirectory` and `GetAllSavesFromDirectoryAsync` detect plain and GZip-compressed files automatically while skipping `.tmp`, `.bak`, unreadable files, and saves from other games. `GetSaveFromPath` and `GetSaveFromPathAsync` do not raise `OnGetAllSavesFromDirectory*` events.
+`SaveInfo` exposes `SaveTitle` (the save file name without extension), `GameIdentifier`, `GameDeveloper`, `GameName`, `GameVersion`, `SavedAt` (local `DateTimeOffset` when the save was created), `Metadata`, `FilePath`, `GetMetadata<T>()`, and `TryGetMetadata<T>(out T metadata)`. Both `GetAllSavesFromDirectory` and `GetAllSavesFromDirectoryAsync` detect plain and GZip-compressed files automatically while skipping `.tmp`, `.bak`, unreadable files, and saves from other games. `GetSaveFromPath` and `GetSaveFromPathAsync` do not raise `OnGetAllSavesFromDirectory*` events.
 
 ### Reading saves from another game
 
@@ -348,6 +351,8 @@ public class Health : MonoBehaviour, IPreLoadHandler, IPostLoadHandler
 }
 ```
 
+Use **Load Callback Mode** on `GameObjectSaveHandler` to choose between **Batched** (default: all `OnPreLoad` calls, then all snapshot applications, then all `OnPostLoad` calls) and **PerComponent** (`OnPreLoad`, apply snapshot, and `OnPostLoad` for each component individually).
+
 ### Looking up objects by ID
 
 ```csharp
@@ -385,9 +390,9 @@ The definition is discovered automatically, so nothing needs to be registered. P
 ## Notes
 
 - **What can be saved:** primitives, strings, enums, `UnityEngine` value types (`Vector3`, `Quaternion`, `Color`, …), `[Serializable]` structs and classes, `[SerializeReference]` fields, `UnityEngine.Object` references (registered assets via `AssetRefRegistry` and scene `GameObject`/`Component` references with an `IdentifierBase` on the object or its parent `GameObjectSaveHandler`), arrays and generic collections (`List<T>`, `HashSet<T>`, `Queue<T>`, `Stack<T>`, `LinkedList<T>`, …), as well as dictionaries (`Dictionary<TKey, TValue>`, `SortedDictionary<TKey, TValue>`, `Hashtable`, `IDictionary<TKey, TValue>`, `IReadOnlyDictionary<TKey, TValue>`).
-- For scene objects, scalar values are written to the save file only if they **changed since `Awake`**; runtime-spawned objects, collections, and dictionaries are always serialized.
+- For scene objects, scalar values are written to the save file only if they **changed since `Awake`**; runtime-spawned objects, collections, and dictionaries are always serialized. On load, tracked members omitted from the snapshot are reset to their initial `Awake` values (collections, dictionaries, and non-nullable value types without a recorded initial value are skipped).
 - Saves are compact UTF-8 JSON (default and empty fields are omitted to reduce file size, and GZip compression is available via `compress: true`) with atomic writes and `.bak` backups; compressed and uncompressed files are detected automatically on load.
-- Saved values are applied only to components already present on the `GameObject`; if a component was removed, it is skipped with a warning rather than re-added automatically.
+- Saved values are applied only to components already present on the `GameObject`; if a component was removed, it is skipped with a warning rather than re-added automatically. Likewise, if a target `GameObjectSaveHandler` was destroyed before restoration, it is skipped with a warning.
 
 
 ## Samples

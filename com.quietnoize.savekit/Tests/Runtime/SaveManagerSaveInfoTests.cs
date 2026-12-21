@@ -554,6 +554,11 @@ namespace QuietNoize.SaveKit.Tests
             LogAssert.ignoreFailingMessages = true;
 
             SaveInfo[] saves = SaveManager.GetAllSavesFromOtherGameDirectory(m_directory);
+
+            CollectionAssert.AreEquivalent(
+                new[] { "other1", "other2", "mine" },
+                saves.Select(save => save.SaveTitle).ToArray()
+            );
         }
 
         [Test]
@@ -567,6 +572,11 @@ namespace QuietNoize.SaveKit.Tests
             LogAssert.ignoreFailingMessages = true;
 
             SaveInfo[] saves = SaveManager.GetAllSavesFromOtherGameDirectory(m_directory, OtherGameId);
+
+            CollectionAssert.AreEquivalent(
+                new[] { "other1", "other2" },
+                saves.Select(save => save.SaveTitle).ToArray()
+            );
         }
 
         [Test]
@@ -601,6 +611,10 @@ namespace QuietNoize.SaveKit.Tests
                 yield return new WaitUntil(() => task.IsCompleted);
 
                 Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
+                CollectionAssert.AreEquivalent(
+                    new[] { "other1", "other2", "mine" },
+                    task.Result.Select(save => save.SaveTitle).ToArray()
+                );
 
                 Assert.AreEqual(0, events.SnapshotsStarted);
                 Assert.AreEqual(0, events.SnapshotsCompleted);
@@ -628,6 +642,13 @@ namespace QuietNoize.SaveKit.Tests
                 OtherGameId
             );
             yield return new WaitUntil(() => task.IsCompleted);
+
+            Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
+            CollectionAssert.AreEquivalent(
+                new[] { "other1", "other2" },
+                task.Result.Select(save => save.SaveTitle).ToArray()
+            );
+            Assert.IsFalse(SaveManager.IsBusy);
         }
 
         [UnityTest]

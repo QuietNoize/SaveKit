@@ -1166,7 +1166,13 @@ namespace QuietNoize.SaveKit
             string filePath,
             string gameIdentifier)
         {
-            SaveInfo saveInfo = JsonSaveSerializer.FromJson<SaveInfo>(json);
+            SaveInfo saveInfo = JsonSaveSerializer.FromJson<SaveInfo>(
+                json,
+                error => LogWarning(
+                    $"The metadata of the save at '{filePath}' could not be read " +
+                    $"and is returned as null: {error}"
+                )
+            );
 
             if (!string.IsNullOrWhiteSpace(gameIdentifier) &&
                 !string.Equals(saveInfo.GameIdentifier, gameIdentifier, StringComparison.Ordinal))
