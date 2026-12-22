@@ -385,28 +385,6 @@ namespace QuietNoize.SaveKit.Internal.ReferenceManagement
             return removed;
         }
 
-        internal string GetOrAddKey(UnityEngine.Object asset)
-        {
-            if (asset == null)
-                return null;
-
-            if (TryGetKey(asset, out string key))
-                return key;
-
-            if (!Add(asset))
-                return null;
-
-            UnityEditor.EditorUtility.SetDirty(this);
-            UnityEditor.EditorApplication.delayCall += () =>
-            {
-                if (this != null)
-                    UnityEditor.AssetDatabase.SaveAssetIfDirty(this);
-            };
-
-            TryGetKey(asset, out key);
-            return key;
-        }
-
         void Reset()
         {
             m_enabledTypes = SupportedAssetTypes.Prefabs | SupportedAssetTypes.ScriptableObjects;

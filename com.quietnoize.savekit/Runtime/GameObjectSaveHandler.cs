@@ -386,29 +386,15 @@ namespace QuietNoize.SaveKit
             }
         }
 
-        private void UpdatePrefabGuid()
+        internal void UpdatePrefabGuid()
         {
             if (IsNested)
+            {
+                SetGuid(string.Empty);
                 return;
-
-            string assetPath = null;
-
-            var prefabStage = PrefabStageUtility.GetPrefabStage(gameObject);
-
-            if (prefabStage != null)
-            {
-                assetPath = prefabStage.assetPath;
-            }
-            else if (PrefabUtility.IsPartOfPrefabAsset(gameObject))
-            {
-                assetPath = AssetDatabase.GetAssetPath(gameObject);
             }
 
-            if (string.IsNullOrEmpty(assetPath))
-                return;
-
-            GameObject prefabAsset =
-                AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
+            GameObject prefabAsset = GetPrefabAsset();
 
             if (prefabAsset == null)
                 return;
@@ -418,11 +404,40 @@ namespace QuietNoize.SaveKit
             if (registry == null)
                 return;
 
-            if (!registry.TryGetKey(prefabAsset, out string guid) || string.IsNullOrEmpty(guid) || m_prefabGuid == guid)
+            if (!registry.TryGetKey(prefabAsset, out string guid) || string.IsNullOrEmpty(guid))
                 return;
 
-            m_prefabGuid = guid;
-            EditorUtility.SetDirty(this);
+            SetGuid(guid);
+
+            void SetGuid(string value)
+            {
+                if (m_prefabGuid == value)
+                    return;
+
+                m_prefabGuid = value;
+                EditorUtility.SetDirty(this);
+
+                if (PrefabUtility.IsPartOfPrefabInstance(this))
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(this);
+            }
+
+            GameObject GetPrefabAsset()
+            {
+                string assetPath = null;
+
+                var prefabStage = PrefabStageUtility.GetPrefabStage(gameObject);
+
+                if (prefabStage != null)
+                    assetPath = prefabStage.assetPath;
+                else if (PrefabUtility.IsPartOfPrefabAsset(gameObject))
+                    assetPath = AssetDatabase.GetAssetPath(gameObject);
+                else if (PrefabUtility.IsPartOfPrefabInstance(gameObject))
+                    assetPath = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(gameObject);
+
+                return string.IsNullOrEmpty(assetPath)
+                    ? null
+                    : AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
+            }
         }
 #endif
 

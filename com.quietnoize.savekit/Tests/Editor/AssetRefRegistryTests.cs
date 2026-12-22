@@ -49,6 +49,13 @@ namespace QuietNoize.SaveKit.Tests
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        private string RegisterAndGetKey(UnityEngine.Object asset)
+        {
+            Assert.IsTrue(m_registry.Add(asset));
+            Assert.IsTrue(m_registry.TryGetKey(asset, out string key));
+            return key;
+        }
+
         [Test]
         public void IsSupportedType_Null_ReturnsFalse()
         {
@@ -134,28 +141,6 @@ namespace QuietNoize.SaveKit.Tests
         }
 
         [Test]
-        public void GetOrAddKey_NewAsset_AddsAndReturnsStableKey()
-        {
-            CustomTestAsset asset = Track(ScriptableObject.CreateInstance<CustomTestAsset>());
-
-            string firstKey = m_registry.GetOrAddKey(asset);
-            string secondKey = m_registry.GetOrAddKey(asset);
-
-            Assert.IsFalse(string.IsNullOrEmpty(firstKey));
-            Assert.AreEqual(firstKey, secondKey);
-        }
-
-        [Test]
-        public void GetOrAddKey_NullOrUnsupported_ReturnsNull()
-        {
-            Assert.IsNull(m_registry.GetOrAddKey(null));
-
-            var textAsset = Track(new TextAsset("ignored"));
-            SetEnabledTypes(SupportedAssetTypes.All);
-            Assert.IsNull(m_registry.GetOrAddKey(textAsset));
-        }
-
-        [Test]
         public void TryGetKey_NullOrUnregistered_ReturnsFalse()
         {
             CustomTestAsset asset = Track(ScriptableObject.CreateInstance<CustomTestAsset>());
@@ -179,8 +164,8 @@ namespace QuietNoize.SaveKit.Tests
             CustomTestAsset doomed = ScriptableObject.CreateInstance<CustomTestAsset>();
             CustomTestAsset survivor = Track(ScriptableObject.CreateInstance<CustomTestAsset>());
 
-            string doomedKey = m_registry.GetOrAddKey(doomed);
-            string survivorKey = m_registry.GetOrAddKey(survivor);
+            string doomedKey = RegisterAndGetKey(doomed);
+            string survivorKey = RegisterAndGetKey(survivor);
 
             UnityEngine.Object.DestroyImmediate(doomed);
 
@@ -199,8 +184,8 @@ namespace QuietNoize.SaveKit.Tests
             CustomTestAsset second = Track(ScriptableObject.CreateInstance<CustomTestAsset>());
             second.name = "KeepMe";
 
-            string firstKey = m_registry.GetOrAddKey(first);
-            string secondKey = m_registry.GetOrAddKey(second);
+            string firstKey = RegisterAndGetKey(first);
+            string secondKey = RegisterAndGetKey(second);
 
             bool removed = m_registry.RemoveWhere(obj => obj.name == "RemoveMe");
 

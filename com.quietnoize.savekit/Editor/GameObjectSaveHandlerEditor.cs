@@ -4,6 +4,7 @@ namespace QuietNoize.SaveKit.Editor
     using QuietNoize.SaveKit.Serialization;
     using QuietNoize.SaveKit.Identification;
     using QuietNoize.SaveKit.Editor.Serialization;
+    using QuietNoize.SaveKit.Editor.ReferenceManagement;
     using QuietNoize.SaveKit.Internal.ReferenceManagement;
 
     using System;
@@ -37,10 +38,30 @@ namespace QuietNoize.SaveKit.Editor
             m_order = serializedObject.FindProperty("m_order");
             m_loadCallbackMode = serializedObject.FindProperty("m_loadCallbackMode");
 
+            AssetRefRegistryProcessor.OnRegistryProcessed -= OnRegistryProcessed;
+            AssetRefRegistryProcessor.OnRegistryProcessed += OnRegistryProcessed;
+
             if (!EditorApplication.isPlaying)
             {
                 RefreshComponentDefinitions();
             }
+        }
+
+        private void OnDisable()
+        {
+            AssetRefRegistryProcessor.OnRegistryProcessed -= OnRegistryProcessed;
+        }
+
+        private void OnRegistryProcessed()
+        {
+            if (target == null)
+                return;
+
+            if (target is GameObjectSaveHandler handler)
+                handler.UpdatePrefabGuid();
+
+            serializedObject.Update();
+            Repaint();
         }
 
         public override void OnInspectorGUI()
@@ -226,9 +247,14 @@ namespace QuietNoize.SaveKit.Editor
             }
 
             AssetRefRegistry registry = AssetRefRegistryProvider.Registry;
+            string currentGuid = m_prefabGuid.stringValue;
+            bool hasGuid = !string.IsNullOrEmpty(currentGuid);
 
             if (registry == null)
             {
+                DrawPrefabGuid(currentGuid);
+
+                EditorGUILayout.Space(4);
                 EditorGUILayout.HelpBox(
                     "AssetRefRegistry was not found. " +
                     "Wait for the asset processor to finish or run the registry rebuild.",
@@ -238,9 +264,6 @@ namespace QuietNoize.SaveKit.Editor
                 EditorGUILayout.EndVertical();
                 return;
             }
-
-            string currentGuid = m_prefabGuid.stringValue;
-            bool hasGuid = !string.IsNullOrEmpty(currentGuid);
 
             GameObject prefab = null;
 
@@ -252,8 +275,7 @@ namespace QuietNoize.SaveKit.Editor
             GameObject selectedPrefab = (GameObject)EditorGUILayout.ObjectField(
                 new GUIContent(
                     "Prefab",
-                    "Prefab used to recreate this GameObject. " +
-                    "It is registered in the AssetRefRegistry automatically."
+                    "Prefab used to recreate this GameObject."
                 ),
                 prefab,
                 typeof(GameObject),
@@ -263,19 +285,31 @@ namespace QuietNoize.SaveKit.Editor
             if (EditorGUI.EndChangeCheck())
             {
                 m_prefabGuid.stringValue = GetPrefabKey(registry, selectedPrefab);
+                currentGuid = m_prefabGuid.stringValue;
+                hasGuid = !string.IsNullOrEmpty(currentGuid);
+
+                prefab = hasGuid && registry.TryGetValue(currentGuid, out UnityEngine.Object nextFound)
+                    ? nextFound as GameObject
+                    : null;
             }
 
-            DrawPrefabGuid(m_prefabGuid.stringValue);
+            DrawPrefabGuid(currentGuid);
 
             if (prefab == null && hasGuid)
             {
                 EditorGUILayout.Space(4);
 
+                EditorGUILayout.BeginHorizontal();
                 EditorGUILayout.HelpBox(
                     "The prefab with this key was not found in the AssetRefRegistry. " +
-                    "It may have been deleted. Select another prefab.",
+                    "It may have been deleted. Select another prefab or clear the key.",
                     MessageType.Warning
                 );
+
+                if (GUILayout.Button("Clear", GUILayout.Width(52f), GUILayout.Height(38f)))
+                    m_prefabGuid.stringValue = string.Empty;
+
+                EditorGUILayout.EndHorizontal();
             }
 
             EditorGUILayout.EndVertical();
@@ -311,31 +345,35 @@ namespace QuietNoize.SaveKit.Editor
 
         private static string GetPrefabKey(AssetRefRegistry registry, GameObject prefab)
         {
-            if (prefab == null)
+            GameObject root = GetValidPrefabRoot(prefab);
+
+            if (root == null)
                 return string.Empty;
+
+            if (registry.TryGetKey(root, out string key) && !string.IsNullOrEmpty(key))
+                return key;
+
+            Debug.LogWarning(
+                $"Prefab '{root.name}' is not registered in the AssetRefRegistry yet. " +
+                "Wait for the asset processor to finish or run the registry rebuild.");
+
+            return string.Empty;
+        }
+
+        private static GameObject GetValidPrefabRoot(GameObject prefab)
+        {
+            if (prefab == null)
+                return null;
 
             if (!EditorUtility.IsPersistent(prefab) ||
                 !PrefabUtility.IsPartOfPrefabAsset(prefab))
             {
                 Debug.LogWarning("Select a prefab asset, not a scene object.");
-                return string.Empty;
+                return null;
             }
 
-            GameObject root = AssetDatabase.LoadAssetAtPath<GameObject>(
+            return AssetDatabase.LoadAssetAtPath<GameObject>(
                 AssetDatabase.GetAssetPath(prefab));
-
-            string key = registry.GetOrAddKey(root);
-
-            if (string.IsNullOrEmpty(key))
-            {
-                Debug.LogWarning(
-                    $"Failed to register prefab '{prefab.name}' in the AssetRefRegistry.");
-                return string.Empty;
-            }
-
-            AssetDatabase.SaveAssetIfDirty(registry);
-
-            return key;
         }
 
         #endregion
