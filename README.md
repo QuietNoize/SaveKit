@@ -197,7 +197,7 @@ await SaveManager.LoadGameAsync(saves[0]);
 await SaveManager.LoadGameAsync(saves[0], p => progressBar.value = p, ignoreVersionMismatch: false);
 ```
 
-`SaveInfo` exposes `SaveTitle` (the save file name without extension), `GameIdentifier`, `GameDeveloper`, `GameName`, `GameVersion`, `SavedAt` (local `DateTimeOffset` when the save was created), `Metadata`, `FilePath`, `GetMetadata<T>()`, and `TryGetMetadata<T>(out T metadata)`. Both `GetAllSavesFromDirectory` and `GetAllSavesFromDirectoryAsync` detect plain and GZip-compressed files automatically while skipping `.tmp`, `.bak`, unreadable files, and saves from other games. `GetSaveFromPath` and `GetSaveFromPathAsync` do not raise `OnGetAllSavesFromDirectory*` events.
+`SaveInfo` exposes `SaveTitle` (the save file name without extension), `GameIdentifier`, `GameDeveloper`, `GameName`, `GameVersion`, `SavedAt` (local `DateTimeOffset` when the save was created), `Metadata`, `FilePath`, `GetMetadata<T>()`, and `TryGetMetadata<T>(out T metadata)`. Both `GetAllSavesFromDirectory` and `GetAllSavesFromDirectoryAsync` detect plain and GZip-compressed files automatically while skipping `.tmp`, `.bak`, unreadable files, and saves from other games. `GetSaveFromPath` and `GetSaveFromPathAsync` raise `OnOperationStarted` and `OnOperationCompleted` with `SaveOperation.GetSaveFromPath`.
 
 ### Reading saves from another game
 
@@ -219,7 +219,7 @@ SaveInfo[] otherSavesAsync = await SaveManager.GetAllSavesFromOtherGameDirectory
 
 - Pass a `gameIdentifier` (the **Identifier** shown on that game's `GameIdentityAsset`) to restrict results to that specific game, or leave it empty (`""`) to read saves from any game.
 - Custom metadata is restored by namespace and class name, so the assembly does not have to match and missing fields are ignored. If no matching type exists in the current game, a warning is logged and `SaveInfo.Metadata` is `null`, while the rest of `SaveInfo` is still returned.
-- Results cannot be passed to `LoadGameAsync(SaveInfo)`, which only loads saves of the current game. None of these methods raise `OnGetAllSavesFromDirectory*` events.
+- Results cannot be passed to `LoadGameAsync(SaveInfo)`, which only loads saves of the current game. These methods raise `OnOperationStarted` and `OnOperationCompleted` with `SaveOperation.GetOtherGameSaveFromPath` or `SaveOperation.GetAllSavesFromOtherGameDirectory`.
 
 ### Deleting saves
 
@@ -293,41 +293,66 @@ Objects in `DontDestroyOnLoad` are saved and restored as well.
 
 ### Events
 
-Both `SaveManager` and `SceneLoader` expose static events to react to operations globally (for example, showing a loading screen or pausing input).
+Both `SaveManager` and `SceneLoader` expose unified static lifecycle events to react to operations globally (for example, showing a loading screen or pausing input).
 
 **`SaveManager`**:
-- `OnSaveStarted` / `OnSaveSucceeded` / `OnSaveFailed` (`Action<Exception>`) / `OnSaveCompleted`
-- `OnLoadStarted` / `OnLoadSucceeded` / `OnLoadFailed` (`Action<Exception>`) / `OnLoadCompleted`
-- `OnDeleteStarted` / `OnDeleteSucceeded` / `OnDeleteFailed` (`Action<Exception>`) / `OnDeleteCompleted`
-- `OnGetAllSavesFromDirectoryStarted` / `OnGetAllSavesFromDirectorySucceeded` / `OnGetAllSavesFromDirectoryFailed` (`Action<Exception>`) / `OnGetAllSavesFromDirectoryCompleted`
+- `OnOperationStarted` (`Action<SaveOperation>`)
+- `OnOperationCompleted` (`Action<SaveOperation, Exception>` — `exception` is `null` on success)
 - `OnVersionMismatch` (`Action<string, string>` — saved version, current `Application.version`)
 
-**`SceneLoader`**:
-- `OnLoadStarted` / `OnLoadCompleted` (`LoadSceneAsync`, `LoadSceneGroupAsync`)
-- `OnLoadAdditiveStarted` / `OnLoadAdditiveCompleted` (`LoadSceneAdditiveAsync`)
-- `OnUnloadAdditiveStarted` / `OnUnloadAdditiveCompleted` (`UnloadSceneAdditiveAsync`)
+`SaveOperation` values: `Save`, `Load`, `Delete`, `GetSaveFromPath`, `GetOtherGameSaveFromPath`, `GetAllSavesFromDirectory`, `GetAllSavesFromOtherGameDirectory`.
 
-`*Succeeded` events fire only when the operation finishes without errors, `*Failed` events pass the thrown `Exception`, and `*Completed` events are guaranteed to fire even if an operation throws. Exceptions inside event handlers are caught and logged without interrupting the operation or other subscribers.
+**`SceneLoader`**:
+- `OnOperationStarted` (`Action<SceneOperation>`)
+- `OnOperationCompleted` (`Action<SceneOperation, Exception>` — `exception` is `null` on success)
+
+`SceneOperation` values: `LoadScene`, `LoadSceneGroup`, `LoadSceneAdditive`, `UnloadSceneAdditive`.
+
+`OnOperationCompleted` is guaranteed to fire even if an operation throws, passing the thrown `Exception` (or `null` if it succeeded). Exceptions inside event handlers are caught and logged without interrupting the operation or other subscribers.
 
 ```csharp
 void OnEnable()
 {
-    SaveManager.OnSaveStarted += ShowSavingIndicator;
-    SaveManager.OnSaveCompleted += HideSavingIndicator;
-    SaveManager.OnLoadFailed += ShowErrorDialog;
+    SaveManager.OnOperationStarted += HandleSaveOperationStarted;
+    SaveManager.OnOperationCompleted += HandleSaveOperationCompleted;
     SaveManager.OnVersionMismatch += ShowVersionWarning;
-    SceneLoader.OnLoadStarted += ShowLoadingScreen;
-    SceneLoader.OnLoadCompleted += HideLoadingScreen;
+    SceneLoader.OnOperationStarted += HandleSceneOperationStarted;
+    SceneLoader.OnOperationCompleted += HandleSceneOperationCompleted;
 }
 
 void OnDisable()
 {
-    SaveManager.OnSaveStarted -= ShowSavingIndicator;
-    SaveManager.OnSaveCompleted -= HideSavingIndicator;
-    SaveManager.OnLoadFailed -= ShowErrorDialog;
+    SaveManager.OnOperationStarted -= HandleSaveOperationStarted;
+    SaveManager.OnOperationCompleted -= HandleSaveOperationCompleted;
     SaveManager.OnVersionMismatch -= ShowVersionWarning;
-    SceneLoader.OnLoadStarted -= ShowLoadingScreen;
-    SceneLoader.OnLoadCompleted -= HideLoadingScreen;
+    SceneLoader.OnOperationStarted -= HandleSceneOperationStarted;
+    SceneLoader.OnOperationCompleted -= HandleSceneOperationCompleted;
+}
+
+void HandleSaveOperationStarted(SaveOperation operation)
+{
+    if (operation == SaveOperation.Save)
+        ShowSavingIndicator();
+}
+
+void HandleSaveOperationCompleted(SaveOperation operation, Exception error)
+{
+    if (operation == SaveOperation.Save)
+        HideSavingIndicator();
+    else if (operation == SaveOperation.Load && error != null)
+        ShowErrorDialog(error);
+}
+
+void HandleSceneOperationStarted(SceneOperation operation)
+{
+    if (operation == SceneOperation.LoadScene || operation == SceneOperation.LoadSceneGroup)
+        ShowLoadingScreen();
+}
+
+void HandleSceneOperationCompleted(SceneOperation operation, Exception error)
+{
+    if (operation == SceneOperation.LoadScene || operation == SceneOperation.LoadSceneGroup)
+        HideLoadingScreen();
 }
 ```
 

@@ -24,92 +24,82 @@ namespace QuietNoize.SaveKit.Tests
 
         public SaveManagerEventLog()
         {
-            SaveManager.OnSaveStarted += OnSaveStarted;
-            SaveManager.OnSaveCompleted += OnSaveCompleted;
-            SaveManager.OnSaveSucceeded += OnSaveSucceeded;
-            SaveManager.OnSaveFailed += OnSaveFailed;
-
-            SaveManager.OnLoadStarted += OnLoadStarted;
-            SaveManager.OnLoadCompleted += OnLoadCompleted;
-            SaveManager.OnLoadSucceeded += OnLoadSucceeded;
-            SaveManager.OnLoadFailed += OnLoadFailed;
-
-            SaveManager.OnDeleteStarted += OnDeleteStarted;
-            SaveManager.OnDeleteCompleted += OnDeleteCompleted;
-            SaveManager.OnDeleteSucceeded += OnDeleteSucceeded;
-            SaveManager.OnDeleteFailed += OnDeleteFailed;
-
-            SaveManager.OnGetAllSavesFromDirectoryStarted += OnSnapshotsStarted;
-            SaveManager.OnGetAllSavesFromDirectoryCompleted += OnSnapshotsCompleted;
-            SaveManager.OnGetAllSavesFromDirectorySucceeded += OnSnapshotsSucceeded;
-            SaveManager.OnGetAllSavesFromDirectoryFailed += OnSnapshotsFailed;
-
+            SaveManager.OnOperationStarted += OnOperationStarted;
+            SaveManager.OnOperationCompleted += OnOperationCompleted;
             SaveManager.OnVersionMismatch += OnVersionMismatch;
         }
 
         public void Dispose()
         {
-            SaveManager.OnSaveStarted -= OnSaveStarted;
-            SaveManager.OnSaveCompleted -= OnSaveCompleted;
-            SaveManager.OnSaveSucceeded -= OnSaveSucceeded;
-            SaveManager.OnSaveFailed -= OnSaveFailed;
-
-            SaveManager.OnLoadStarted -= OnLoadStarted;
-            SaveManager.OnLoadCompleted -= OnLoadCompleted;
-            SaveManager.OnLoadSucceeded -= OnLoadSucceeded;
-            SaveManager.OnLoadFailed -= OnLoadFailed;
-
-            SaveManager.OnDeleteStarted -= OnDeleteStarted;
-            SaveManager.OnDeleteCompleted -= OnDeleteCompleted;
-            SaveManager.OnDeleteSucceeded -= OnDeleteSucceeded;
-            SaveManager.OnDeleteFailed -= OnDeleteFailed;
-
-            SaveManager.OnGetAllSavesFromDirectoryStarted -= OnSnapshotsStarted;
-            SaveManager.OnGetAllSavesFromDirectoryCompleted -= OnSnapshotsCompleted;
-            SaveManager.OnGetAllSavesFromDirectorySucceeded -= OnSnapshotsSucceeded;
-            SaveManager.OnGetAllSavesFromDirectoryFailed -= OnSnapshotsFailed;
-
+            SaveManager.OnOperationStarted -= OnOperationStarted;
+            SaveManager.OnOperationCompleted -= OnOperationCompleted;
             SaveManager.OnVersionMismatch -= OnVersionMismatch;
         }
 
-        private void OnSaveStarted() => SaveStarted++;
-        private void OnSaveCompleted() => SaveCompleted++;
-        private void OnSaveSucceeded() => SaveSucceeded++;
-
-        private void OnSaveFailed(Exception exception)
+        private void OnOperationStarted(SaveOperation operation)
         {
-            SaveFailed++;
-            LastSaveFailure = exception;
+            switch (operation)
+            {
+                case SaveOperation.Save:
+                    SaveStarted++;
+                    break;
+                case SaveOperation.Load:
+                    LoadStarted++;
+                    break;
+                case SaveOperation.Delete:
+                    DeleteStarted++;
+                    break;
+                case SaveOperation.GetAllSavesFromDirectory:
+                    SnapshotsStarted++;
+                    break;
+            }
         }
 
-        private void OnLoadStarted() => LoadStarted++;
-        private void OnLoadCompleted() => LoadCompleted++;
-        private void OnLoadSucceeded() => LoadSucceeded++;
-
-        private void OnLoadFailed(Exception exception)
+        private void OnOperationCompleted(SaveOperation operation, Exception exception)
         {
-            LoadFailed++;
-            LastLoadFailure = exception;
-        }
-
-        private void OnDeleteStarted() => DeleteStarted++;
-        private void OnDeleteCompleted() => DeleteCompleted++;
-        private void OnDeleteSucceeded() => DeleteSucceeded++;
-
-        private void OnDeleteFailed(Exception exception)
-        {
-            DeleteFailed++;
-            LastDeleteFailure = exception;
-        }
-
-        private void OnSnapshotsStarted() => SnapshotsStarted++;
-        private void OnSnapshotsCompleted() => SnapshotsCompleted++;
-        private void OnSnapshotsSucceeded() => SnapshotsSucceeded++;
-
-        private void OnSnapshotsFailed(Exception exception)
-        {
-            SnapshotsFailed++;
-            LastSnapshotsFailure = exception;
+            switch (operation)
+            {
+                case SaveOperation.Save:
+                    SaveCompleted++;
+                    if (exception == null)
+                        SaveSucceeded++;
+                    else
+                    {
+                        SaveFailed++;
+                        LastSaveFailure = exception;
+                    }
+                    break;
+                case SaveOperation.Load:
+                    LoadCompleted++;
+                    if (exception == null)
+                        LoadSucceeded++;
+                    else
+                    {
+                        LoadFailed++;
+                        LastLoadFailure = exception;
+                    }
+                    break;
+                case SaveOperation.Delete:
+                    DeleteCompleted++;
+                    if (exception == null)
+                        DeleteSucceeded++;
+                    else
+                    {
+                        DeleteFailed++;
+                        LastDeleteFailure = exception;
+                    }
+                    break;
+                case SaveOperation.GetAllSavesFromDirectory:
+                    SnapshotsCompleted++;
+                    if (exception == null)
+                        SnapshotsSucceeded++;
+                    else
+                    {
+                        SnapshotsFailed++;
+                        LastSnapshotsFailure = exception;
+                    }
+                    break;
+            }
         }
 
         private void OnVersionMismatch(string savedVersion, string currentVersion)

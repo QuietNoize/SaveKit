@@ -64,11 +64,14 @@ namespace QuietNoize.SaveKit.Tests
         {
             int started = 0;
             int completed = 0;
-            Action onStart = () => started++;
-            Action onComplete = () => completed++;
+            SceneOperation? startedOperation = null;
+            SceneOperation? completedOperation = null;
+            Exception completedException = null;
+            Action<SceneOperation> onStart = op => { started++; startedOperation = op; };
+            Action<SceneOperation, Exception> onComplete = (op, ex) => { completed++; completedOperation = op; completedException = ex; };
 
-            SceneLoader.OnUnloadAdditiveStarted += onStart;
-            SceneLoader.OnUnloadAdditiveCompleted += onComplete;
+            SceneLoader.OnOperationStarted += onStart;
+            SceneLoader.OnOperationCompleted += onComplete;
 
             try
             {
@@ -80,12 +83,15 @@ namespace QuietNoize.SaveKit.Tests
                 Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
                 Assert.AreEqual(1, started);
                 Assert.AreEqual(1, completed);
+                Assert.AreEqual(SceneOperation.UnloadSceneAdditive, startedOperation);
+                Assert.AreEqual(SceneOperation.UnloadSceneAdditive, completedOperation);
+                Assert.IsNull(completedException);
                 Assert.IsFalse(SceneLoader.IsBusy);
             }
             finally
             {
-                SceneLoader.OnUnloadAdditiveStarted -= onStart;
-                SceneLoader.OnUnloadAdditiveCompleted -= onComplete;
+                SceneLoader.OnOperationStarted -= onStart;
+                SceneLoader.OnOperationCompleted -= onComplete;
             }
         }
 
@@ -97,11 +103,14 @@ namespace QuietNoize.SaveKit.Tests
 
             int started = 0;
             int completed = 0;
-            Action onStart = () => started++;
-            Action onComplete = () => completed++;
+            SceneOperation? startedOperation = null;
+            SceneOperation? completedOperation = null;
+            Exception completedException = null;
+            Action<SceneOperation> onStart = op => { started++; startedOperation = op; };
+            Action<SceneOperation, Exception> onComplete = (op, ex) => { completed++; completedOperation = op; completedException = ex; };
 
-            SceneLoader.OnUnloadAdditiveStarted += onStart;
-            SceneLoader.OnUnloadAdditiveCompleted += onComplete;
+            SceneLoader.OnOperationStarted += onStart;
+            SceneLoader.OnOperationCompleted += onComplete;
 
             try
             {
@@ -114,12 +123,15 @@ namespace QuietNoize.SaveKit.Tests
                 Assert.IsFalse(task.IsFaulted, task.Exception?.ToString());
                 Assert.AreEqual(1, started);
                 Assert.AreEqual(1, completed);
+                Assert.AreEqual(SceneOperation.UnloadSceneAdditive, startedOperation);
+                Assert.AreEqual(SceneOperation.UnloadSceneAdditive, completedOperation);
+                Assert.IsNull(completedException);
                 Assert.IsFalse(SceneLoader.IsBusy);
             }
             finally
             {
-                SceneLoader.OnUnloadAdditiveStarted -= onStart;
-                SceneLoader.OnUnloadAdditiveCompleted -= onComplete;
+                SceneLoader.OnOperationStarted -= onStart;
+                SceneLoader.OnOperationCompleted -= onComplete;
             }
         }
 
@@ -130,11 +142,14 @@ namespace QuietNoize.SaveKit.Tests
 
             int started = 0;
             int completed = 0;
-            Action onStart = () => started++;
-            Action onComplete = () => completed++;
+            SceneOperation? startedOperation = null;
+            SceneOperation? completedOperation = null;
+            Exception completedException = null;
+            Action<SceneOperation> onStart = op => { started++; startedOperation = op; };
+            Action<SceneOperation, Exception> onComplete = (op, ex) => { completed++; completedOperation = op; completedException = ex; };
 
-            SceneLoader.OnLoadStarted += onStart;
-            SceneLoader.OnLoadCompleted += onComplete;
+            SceneLoader.OnOperationStarted += onStart;
+            SceneLoader.OnOperationCompleted += onComplete;
 
             try
             {
@@ -145,13 +160,16 @@ namespace QuietNoize.SaveKit.Tests
                 Assert.IsInstanceOf<InvalidOperationException>(task.Exception.GetBaseException());
                 Assert.AreEqual(1, started);
                 Assert.AreEqual(1, completed);
+                Assert.AreEqual(SceneOperation.LoadScene, startedOperation);
+                Assert.AreEqual(SceneOperation.LoadScene, completedOperation);
+                Assert.IsInstanceOf<InvalidOperationException>(completedException);
                 Assert.IsFalse(SceneLoader.IsBusy);
                 Assert.IsFalse(SceneLoader.IsSceneTransitionInProgress);
             }
             finally
             {
-                SceneLoader.OnLoadStarted -= onStart;
-                SceneLoader.OnLoadCompleted -= onComplete;
+                SceneLoader.OnOperationStarted -= onStart;
+                SceneLoader.OnOperationCompleted -= onComplete;
             }
         }
 
@@ -162,11 +180,14 @@ namespace QuietNoize.SaveKit.Tests
 
             int started = 0;
             int completed = 0;
-            Action onStart = () => started++;
-            Action onComplete = () => completed++;
+            SceneOperation? startedOperation = null;
+            SceneOperation? completedOperation = null;
+            Exception completedException = null;
+            Action<SceneOperation> onStart = op => { started++; startedOperation = op; };
+            Action<SceneOperation, Exception> onComplete = (op, ex) => { completed++; completedOperation = op; completedException = ex; };
 
-            SceneLoader.OnLoadAdditiveStarted += onStart;
-            SceneLoader.OnLoadAdditiveCompleted += onComplete;
+            SceneLoader.OnOperationStarted += onStart;
+            SceneLoader.OnOperationCompleted += onComplete;
 
             try
             {
@@ -177,13 +198,16 @@ namespace QuietNoize.SaveKit.Tests
                 Assert.IsInstanceOf<InvalidOperationException>(task.Exception.GetBaseException());
                 Assert.AreEqual(1, started);
                 Assert.AreEqual(1, completed);
+                Assert.AreEqual(SceneOperation.LoadSceneAdditive, startedOperation);
+                Assert.AreEqual(SceneOperation.LoadSceneAdditive, completedOperation);
+                Assert.IsInstanceOf<InvalidOperationException>(completedException);
                 Assert.IsFalse(SceneLoader.IsBusy);
                 Assert.IsFalse(SceneLoader.IsSceneTransitionInProgress);
             }
             finally
             {
-                SceneLoader.OnLoadAdditiveStarted -= onStart;
-                SceneLoader.OnLoadAdditiveCompleted -= onComplete;
+                SceneLoader.OnOperationStarted -= onStart;
+                SceneLoader.OnOperationCompleted -= onComplete;
             }
         }
     }

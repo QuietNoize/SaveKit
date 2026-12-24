@@ -18,13 +18,8 @@ namespace QuietNoize.SaveKit.Samples.BuiltIn
 
         private void OnEnable()
         {
-            SaveManager.OnSaveStarted += HandleSaveStarted;
-            SaveManager.OnSaveSucceeded += HandleSaveSucceeded;
-            SaveManager.OnSaveFailed += HandleSaveFailed;
-            SaveManager.OnLoadStarted += HandleLoadStarted;
-            SaveManager.OnLoadSucceeded += HandleLoadSucceeded;
-            SaveManager.OnLoadFailed += HandleLoadFailed;
-            SaveManager.OnDeleteSucceeded += HandleDeleteSucceeded;
+            SaveManager.OnOperationStarted += HandleOperationStarted;
+            SaveManager.OnOperationCompleted += HandleOperationCompleted;
             SaveManager.OnVersionMismatch += HandleVersionMismatch;
             SceneLoader.OnLoadStarted += HandleSceneLoadStarted;
             SceneLoader.OnLoadCompleted += HandleSceneLoadCompleted;
@@ -34,13 +29,8 @@ namespace QuietNoize.SaveKit.Samples.BuiltIn
 
         private void OnDisable()
         {
-            SaveManager.OnSaveStarted -= HandleSaveStarted;
-            SaveManager.OnSaveSucceeded -= HandleSaveSucceeded;
-            SaveManager.OnSaveFailed -= HandleSaveFailed;
-            SaveManager.OnLoadStarted -= HandleLoadStarted;
-            SaveManager.OnLoadSucceeded -= HandleLoadSucceeded;
-            SaveManager.OnLoadFailed -= HandleLoadFailed;
-            SaveManager.OnDeleteSucceeded -= HandleDeleteSucceeded;
+            SaveManager.OnOperationStarted -= HandleOperationStarted;
+            SaveManager.OnOperationCompleted -= HandleOperationCompleted;
             SaveManager.OnVersionMismatch -= HandleVersionMismatch;
             SceneLoader.OnLoadStarted -= HandleSceneLoadStarted;
             SceneLoader.OnLoadCompleted -= HandleSceneLoadCompleted;
@@ -57,13 +47,36 @@ namespace QuietNoize.SaveKit.Samples.BuiltIn
 
         public void Clear() => m_entries.Clear();
 
-        private void HandleSaveStarted() => Log("Save started");
-        private void HandleSaveSucceeded() => Log("Save succeeded");
-        private void HandleSaveFailed(Exception ex) => Log($"Save failed: {ex.Message}");
-        private void HandleLoadStarted() => Log("Load started");
-        private void HandleLoadSucceeded() => Log("Load succeeded");
-        private void HandleLoadFailed(Exception ex) => Log($"Load failed: {ex.Message}");
-        private void HandleDeleteSucceeded() => Log("Save deleted");
+        private void HandleOperationStarted(SaveOperation operation)
+        {
+            switch (operation)
+            {
+                case SaveOperation.Save:
+                    Log("Save started");
+                    break;
+                case SaveOperation.Load:
+                    Log("Load started");
+                    break;
+            }
+        }
+
+        private void HandleOperationCompleted(SaveOperation operation, Exception ex)
+        {
+            switch (operation)
+            {
+                case SaveOperation.Save:
+                    Log(ex == null ? "Save succeeded" : $"Save failed: {ex.Message}");
+                    break;
+                case SaveOperation.Load:
+                    Log(ex == null ? "Load succeeded" : $"Load failed: {ex.Message}");
+                    break;
+                case SaveOperation.Delete:
+                    if (ex == null)
+                        Log("Save deleted");
+                    break;
+            }
+        }
+
         private void HandleVersionMismatch(string s, string c) => Log($"Version mismatch ({s} -> {c})");
         private void HandleSceneLoadStarted() => Log("Scene transition started");
         private void HandleSceneLoadCompleted() => Log("Scene transition completed");

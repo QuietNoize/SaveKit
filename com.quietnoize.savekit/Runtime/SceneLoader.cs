@@ -11,6 +11,17 @@ namespace QuietNoize.SaveKit
     using UnityEngine.SceneManagement;
 
     /// <summary>
+    /// Identifies a public <see cref="SceneLoader"/> operation for unified lifecycle events.
+    /// </summary>
+    public enum SceneOperation
+    {
+        LoadScene,
+        LoadSceneGroup,
+        LoadSceneAdditive,
+        UnloadSceneAdditive
+    }
+
+    /// <summary>
     /// Provides functionality for loading and unloading scenes while preserving their saved states.
     /// </summary>
     public static class SceneLoader
@@ -24,40 +35,32 @@ namespace QuietNoize.SaveKit
 
         internal const string DontDestroyOnLoadSceneName = "DontDestroyOnLoad";
 
+        #region Events
+
+        /// <summary>
+        /// Invoked when a public <see cref="SceneLoader"/> operation starts.
+        /// </summary>
+        public static event Action<SceneOperation> OnOperationStarted;
+
+        /// <summary>
+        /// Invoked when a public <see cref="SceneLoader"/> operation completes.
+        /// </summary>
+        /// <param name="operation">The operation that completed.</param>
+        /// <param name="exception">
+        /// The exception that caused the operation to fail, or <c>null</c> if it succeeded.
+        /// </param>
+        public static event Action<SceneOperation, Exception> OnOperationCompleted;
+
+        #endregion
+
+        #region Properties
+
         /// <summary>
         /// Gets a value indicating whether a save or load operation is currently in progress.
         /// </summary>
         public static bool IsBusy => s_isBusy;
 
-        /// <summary>
-        /// Occurs when a single scene loading operation begins.
-        /// </summary>
-        public static event Action OnLoadStarted;
-
-        /// <summary>
-        /// Occurs when a single scene loading operation completes.
-        /// </summary>
-        public static event Action OnLoadCompleted;
-
-        /// <summary>
-        /// Occurs when an additive scene loading operation begins.
-        /// </summary>
-        public static event Action OnLoadAdditiveStarted;
-
-        /// <summary>
-        /// Occurs when an additive scene loading operation completes.
-        /// </summary>
-        public static event Action OnLoadAdditiveCompleted;
-
-        /// <summary>
-        /// Occurs when an additive scene unloading operation begins.
-        /// </summary>
-        public static event Action OnUnloadAdditiveStarted;
-
-        /// <summary>
-        /// Occurs when an additive scene unloading operation completes.
-        /// </summary>
-        public static event Action OnUnloadAdditiveCompleted;
+        #endregion
 
         #region Public API
 
@@ -79,7 +82,8 @@ namespace QuietNoize.SaveKit
 
             return StartOperation(
                 nameof(LoadSceneAsync),
-                () => LoadSceneInternalAsync(sceneName, progressHandler)
+                () => LoadSceneInternalAsync(sceneName, progressHandler),
+                SceneOperation.LoadScene
             );
         }
 
@@ -134,7 +138,8 @@ namespace QuietNoize.SaveKit
                     mainScene,
                     validAdditiveScenes,
                     progressHandler
-                )
+                ),
+                SceneOperation.LoadSceneGroup
             );
         }
 
@@ -163,7 +168,8 @@ namespace QuietNoize.SaveKit
                     sceneName,
                     setActive,
                     progressHandler
-                )
+                ),
+                SceneOperation.LoadSceneAdditive
             );
         }
 
@@ -189,7 +195,8 @@ namespace QuietNoize.SaveKit
 
             return StartOperation(
                 nameof(UnloadSceneAdditiveAsync),
-                () => UnloadSceneAdditiveInternalAsync(sceneName, progressHandler)
+                () => UnloadSceneAdditiveInternalAsync(sceneName, progressHandler),
+                SceneOperation.UnloadSceneAdditive
             );
         }
 
@@ -277,38 +284,29 @@ namespace QuietNoize.SaveKit
             string sceneName,
             Action<float> progressHandler)
         {
-            try
-            {
-                InvokeEvent(OnLoadStarted, nameof(OnLoadStarted));
+            var reporter = new ProgressReporter(progressHandler);
 
-                var reporter = new ProgressReporter(progressHandler);
+            await SaveManager.SaveActiveSceneStatesAsync(
+                progress => reporter.Report(progress * 0.2f)
+            );
 
-                await SaveManager.SaveActiveSceneStatesAsync(
-                    progress => reporter.Report(progress * 0.2f)
-                );
-
-                await ExecuteSceneTransitionAsync(
-                    () => LoadUnitySceneAsync(
-                        sceneName,
-                        LoadSceneMode.Single,
-                        progress => reporter.Report(
-                            0.2f + progress * 0.6f
-                        )
-                    )
-                );
-
-                await SaveManager.LoadActiveSceneStatesAsync(
+            await ExecuteSceneTransitionAsync(
+                () => LoadUnitySceneAsync(
+                    sceneName,
+                    LoadSceneMode.Single,
                     progress => reporter.Report(
-                        0.8f + progress * 0.19f
+                        0.2f + progress * 0.6f
                     )
-                );
+                )
+            );
 
-                reporter.Complete();
-            }
-            finally
-            {
-                InvokeEvent(OnLoadCompleted, nameof(OnLoadCompleted));
-            }
+            await SaveManager.LoadActiveSceneStatesAsync(
+                progress => reporter.Report(
+                    0.8f + progress * 0.19f
+                )
+            );
+
+            reporter.Complete();
         }
 
         private static async Task LoadSceneGroupInternalAsync(
@@ -316,65 +314,56 @@ namespace QuietNoize.SaveKit
             string[] additiveScenes,
             Action<float> progressHandler)
         {
-            try
+            var reporter = new ProgressReporter(progressHandler);
+
+            await SaveManager.SaveActiveSceneStatesAsync(
+                progress => reporter.Report(progress * 0.2f)
+            );
+
+            await ExecuteSceneTransitionAsync(async () =>
             {
-                InvokeEvent(OnLoadStarted, nameof(OnLoadStarted));
+                int totalScenes = 1 + additiveScenes.Length;
 
-                var reporter = new ProgressReporter(progressHandler);
-
-                await SaveManager.SaveActiveSceneStatesAsync(
-                    progress => reporter.Report(progress * 0.2f)
-                );
-
-                await ExecuteSceneTransitionAsync(async () =>
-                {
-                    int totalScenes = 1 + additiveScenes.Length;
-
-                    await LoadUnitySceneAsync(
-                        mainScene,
-                        LoadSceneMode.Single,
-                        progress => reporter.Report(
-                            0.2f + 0.6f * progress / totalScenes
-                        )
-                    );
-
-                    for (int i = 0; i < additiveScenes.Length; i++)
-                    {
-                        int sceneIndex = i + 1;
-
-                        await LoadUnitySceneAsync(
-                            additiveScenes[i],
-                            LoadSceneMode.Additive,
-                            progress => reporter.Report(
-                                0.2f + 0.6f * (sceneIndex + progress) / totalScenes
-                            )
-                        );
-                    }
-
-                    Scene activeScene = SceneManager.GetSceneByName(mainScene);
-                    if (activeScene.IsValid() &&
-                        activeScene.isLoaded &&
-                        SceneManager.GetActiveScene() != activeScene &&
-                        !SceneManager.SetActiveScene(activeScene))
-                    {
-                        Debug.LogWarning(
-                            $"[{nameof(SceneLoader)}] Unable to set scene '{mainScene}' as active."
-                        );
-                    }
-                });
-
-                await SaveManager.LoadActiveSceneStatesAsync(
+                await LoadUnitySceneAsync(
+                    mainScene,
+                    LoadSceneMode.Single,
                     progress => reporter.Report(
-                        0.8f + progress * 0.19f
+                        0.2f + 0.6f * progress / totalScenes
                     )
                 );
 
-                reporter.Complete();
-            }
-            finally
-            {
-                InvokeEvent(OnLoadCompleted, nameof(OnLoadCompleted));
-            }
+                for (int i = 0; i < additiveScenes.Length; i++)
+                {
+                    int sceneIndex = i + 1;
+
+                    await LoadUnitySceneAsync(
+                        additiveScenes[i],
+                        LoadSceneMode.Additive,
+                        progress => reporter.Report(
+                            0.2f + 0.6f * (sceneIndex + progress) / totalScenes
+                        )
+                    );
+                }
+
+                Scene activeScene = SceneManager.GetSceneByName(mainScene);
+                if (activeScene.IsValid() &&
+                    activeScene.isLoaded &&
+                    SceneManager.GetActiveScene() != activeScene &&
+                    !SceneManager.SetActiveScene(activeScene))
+                {
+                    Debug.LogWarning(
+                        $"[{nameof(SceneLoader)}] Unable to set scene '{mainScene}' as active."
+                    );
+                }
+            });
+
+            await SaveManager.LoadActiveSceneStatesAsync(
+                progress => reporter.Report(
+                    0.8f + progress * 0.19f
+                )
+            );
+
+            reporter.Complete();
         }
 
         private static async Task LoadSceneAdditiveInternalAsync(
@@ -397,120 +386,102 @@ namespace QuietNoize.SaveKit
                 return;
             }
 
-            try
-            {
-                InvokeEvent(OnLoadAdditiveStarted, nameof(OnLoadAdditiveStarted));
+            var reporter = new ProgressReporter(progressHandler);
 
-                var reporter = new ProgressReporter(progressHandler);
-
-                await ExecuteSceneTransitionAsync(
-                    () => LoadUnitySceneAsync(
-                        sceneName,
-                        LoadSceneMode.Additive,
-                        progress => reporter.Report(progress * 0.8f)
-                    )
-                );
-
-                await SaveManager.LoadSceneStateAsync(
+            await ExecuteSceneTransitionAsync(
+                () => LoadUnitySceneAsync(
                     sceneName,
-                    progress => reporter.Report(
-                        0.8f + progress * 0.19f
-                    )
-                );
+                    LoadSceneMode.Additive,
+                    progress => reporter.Report(progress * 0.8f)
+                )
+            );
 
-                if (setActive)
-                {
-                    Scene scene = SceneManager.GetSceneByName(sceneName);
+            await SaveManager.LoadSceneStateAsync(
+                sceneName,
+                progress => reporter.Report(
+                    0.8f + progress * 0.19f
+                )
+            );
 
-                    if (!scene.IsValid() || !scene.isLoaded)
-                    {
-                        Debug.LogWarning(
-                            $"[{nameof(SceneLoader)}] Scene '{sceneName}' was not loaded successfully; cannot set it as active."
-                        );
-                    }
-                    else if (SceneManager.GetActiveScene() != scene &&
-                             !SceneManager.SetActiveScene(scene))
-                    {
-                        Debug.LogWarning(
-                            $"[{nameof(SceneLoader)}] Unable to set scene '{sceneName}' as active."
-                        );
-                    }
-                }
-
-                reporter.Complete();
-            }
-            finally
+            if (setActive)
             {
-                InvokeEvent(OnLoadAdditiveCompleted, nameof(OnLoadAdditiveCompleted));
+                Scene scene = SceneManager.GetSceneByName(sceneName);
+
+                if (!scene.IsValid() || !scene.isLoaded)
+                {
+                    Debug.LogWarning(
+                        $"[{nameof(SceneLoader)}] Scene '{sceneName}' was not loaded successfully; cannot set it as active."
+                    );
+                }
+                else if (SceneManager.GetActiveScene() != scene &&
+                         !SceneManager.SetActiveScene(scene))
+                {
+                    Debug.LogWarning(
+                        $"[{nameof(SceneLoader)}] Unable to set scene '{sceneName}' as active."
+                    );
+                }
             }
+
+            reporter.Complete();
         }
 
         private static async Task UnloadSceneAdditiveInternalAsync(
             string sceneName,
             Action<float> progressHandler)
         {
-            try
+            Scene scene = SceneManager.GetSceneByName(sceneName);
+
+            if (!scene.IsValid() || !scene.isLoaded)
             {
-                InvokeEvent(OnUnloadAdditiveStarted, nameof(OnUnloadAdditiveStarted));
-
-                Scene scene = SceneManager.GetSceneByName(sceneName);
-
-                if (!scene.IsValid() || !scene.isLoaded)
-                {
-                    Debug.LogWarning(
-                        $"[{nameof(SceneLoader)}] Scene '{sceneName}' is not loaded. Skipping unload."
-                    );
-                    progressHandler?.Invoke(1f);
-                    return;
-                }
-
-                if (SceneManager.sceneCount <= 1)
-                {
-                    Debug.LogWarning(
-                        $"[{nameof(SceneLoader)}] Cannot unload '{sceneName}' because it is the last loaded scene."
-                    );
-                    progressHandler?.Invoke(1f);
-                    return;
-                }
-
-                var reporter = new ProgressReporter(progressHandler);
-
-                await SaveManager.SaveSceneStateAsync(
-                    sceneName,
-                    progress => reporter.Report(progress * 0.5f)
+                Debug.LogWarning(
+                    $"[{nameof(SceneLoader)}] Scene '{sceneName}' is not loaded. Skipping unload."
                 );
+                progressHandler?.Invoke(1f);
+                return;
+            }
 
-                if (scene == SceneManager.GetActiveScene())
+            if (SceneManager.sceneCount <= 1)
+            {
+                Debug.LogWarning(
+                    $"[{nameof(SceneLoader)}] Cannot unload '{sceneName}' because it is the last loaded scene."
+                );
+                progressHandler?.Invoke(1f);
+                return;
+            }
+
+            var reporter = new ProgressReporter(progressHandler);
+
+            await SaveManager.SaveSceneStateAsync(
+                sceneName,
+                progress => reporter.Report(progress * 0.5f)
+            );
+
+            if (scene == SceneManager.GetActiveScene())
+            {
+                Scene fallbackScene = GetFallbackScene(scene);
+
+                if (!fallbackScene.IsValid() ||
+                    (SceneManager.GetActiveScene() != fallbackScene &&
+                     !SceneManager.SetActiveScene(fallbackScene)))
                 {
-                    Scene fallbackScene = GetFallbackScene(scene);
-
-                    if (!fallbackScene.IsValid() ||
-                        (SceneManager.GetActiveScene() != fallbackScene &&
-                         !SceneManager.SetActiveScene(fallbackScene)))
-                    {
-                        Debug.LogWarning(
-                            $"[{nameof(SceneLoader)}] Unable to select another active scene before unloading '{sceneName}'. Skipping unload."
-                        );
-                        progressHandler?.Invoke(1f);
-                        return;
-                    }
+                    Debug.LogWarning(
+                        $"[{nameof(SceneLoader)}] Unable to select another active scene before unloading '{sceneName}'. Skipping unload."
+                    );
+                    progressHandler?.Invoke(1f);
+                    return;
                 }
+            }
 
-                await ExecuteSceneTransitionAsync(
-                    () => UnloadUnitySceneAsync(
-                        scene,
-                        progress => reporter.Report(
-                            0.5f + progress * 0.49f
-                        )
+            await ExecuteSceneTransitionAsync(
+                () => UnloadUnitySceneAsync(
+                    scene,
+                    progress => reporter.Report(
+                        0.5f + progress * 0.49f
                     )
-                );
+                )
+            );
 
-                reporter.Complete();
-            }
-            finally
-            {
-                InvokeEvent(OnUnloadAdditiveCompleted, nameof(OnUnloadAdditiveCompleted));
-            }
+            reporter.Complete();
         }
 
         private static Task LoadScenesWithoutStateInternalAsync(
@@ -694,7 +665,8 @@ namespace QuietNoize.SaveKit
 
         private static Task StartOperation(
             string operationName,
-            Func<Task> operation)
+            Func<Task> operation,
+            SceneOperation? sceneOperation = null)
         {
             if (s_isBusy)
             {
@@ -713,19 +685,47 @@ namespace QuietNoize.SaveKit
             s_isBusy = true;
             s_currentOperationName = operationName;
 
-            return ExecuteOperation(operation);
+            return ExecuteOperation(operation, sceneOperation);
         }
 
-        private static async Task ExecuteOperation(Func<Task> operation)
+        private static async Task ExecuteOperation(
+            Func<Task> operation,
+            SceneOperation? sceneOperation)
         {
+            Exception error = null;
+
             try
             {
+                if (sceneOperation.HasValue)
+                {
+                    InvokeEvent(
+                        OnOperationStarted,
+                        nameof(OnOperationStarted),
+                        sceneOperation.Value
+                    );
+                }
+
                 await operation();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+                throw;
             }
             finally
             {
                 s_currentOperationName = null;
                 s_isBusy = false;
+
+                if (sceneOperation.HasValue)
+                {
+                    InvokeEvent(
+                        OnOperationCompleted,
+                        nameof(OnOperationCompleted),
+                        sceneOperation.Value,
+                        error
+                    );
+                }
             }
         }
 
@@ -761,16 +761,18 @@ namespace QuietNoize.SaveKit
             reportProgress?.Invoke(1f);
         }
 
-        private static void InvokeEvent(Action callback, string eventName)
+        #region Event Helpers
+
+        private static void InvokeEvent<T>(Action<T> callback, string eventName, T obj)
         {
             if (callback == null)
                 return;
 
-            foreach (Action handler in callback.GetInvocationList())
+            foreach (Action<T> handler in callback.GetInvocationList())
             {
                 try
                 {
-                    handler.Invoke();
+                    handler.Invoke(obj);
                 }
                 catch (Exception exception)
                 {
@@ -783,6 +785,35 @@ namespace QuietNoize.SaveKit
                 }
             }
         }
+
+        private static void InvokeEvent<T1, T2>(
+            Action<T1, T2> callback,
+            string eventName,
+            T1 arg1,
+            T2 arg2)
+        {
+            if (callback == null)
+                return;
+
+            foreach (Action<T1, T2> handler in callback.GetInvocationList())
+            {
+                try
+                {
+                    handler.Invoke(arg1, arg2);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(
+                        new Exception(
+                            $"An exception occurred in '{eventName}' event handler.",
+                            exception
+                        )
+                    );
+                }
+            }
+        }
+
+        #endregion
 
         #endregion
 

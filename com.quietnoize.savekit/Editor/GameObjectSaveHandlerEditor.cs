@@ -11,6 +11,7 @@ namespace QuietNoize.SaveKit.Editor
     using System.Collections.Generic;
 
     using UnityEditor;
+    using UnityEditorInternal;
     using UnityEngine;
 
     [CustomEditor(typeof(GameObjectSaveHandler))]
@@ -18,6 +19,7 @@ namespace QuietNoize.SaveKit.Editor
     {
         private const float SectionSpacing = 10f;
         private const float AddButtonHeight = 34f;
+        private const float DragHandleWidth = 20f;
 
         private GUIStyle m_sectionStyle;
         private GUIStyle m_addComponentButtonStyle;
@@ -27,6 +29,7 @@ namespace QuietNoize.SaveKit.Editor
         private SerializedProperty m_prefabGuid;
         private SerializedProperty m_order;
         private SerializedProperty m_loadCallbackMode;
+        private ReorderableList m_componentList;
 
         #region Unity Events
 
@@ -37,6 +40,8 @@ namespace QuietNoize.SaveKit.Editor
             m_prefabGuid = serializedObject.FindProperty("m_prefabGuid");
             m_order = serializedObject.FindProperty("m_order");
             m_loadCallbackMode = serializedObject.FindProperty("m_loadCallbackMode");
+
+            InitComponentList();
 
             AssetRefRegistryProcessor.OnRegistryProcessed -= OnRegistryProcessed;
             AssetRefRegistryProcessor.OnRegistryProcessed += OnRegistryProcessed;
@@ -407,21 +412,86 @@ namespace QuietNoize.SaveKit.Editor
                 EditorGUILayout.EndVertical();
             }
 
-            for (int i = 0; i < m_componentDefinitions.arraySize; i++)
+            if (m_componentDefinitions.arraySize > 0)
             {
-                SerializedProperty element =
-                    m_componentDefinitions.GetArrayElementAtIndex(i);
+                if (m_componentList == null)
+                    InitComponentList();
 
-                EditorGUILayout.PropertyField(
-                    element,
-                    GUIContent.none,
-                    true
-                );
-
+                m_componentList.draggable = !EditorApplication.isPlaying && m_componentDefinitions.arraySize > 1;
+                m_componentList.DoLayoutList();
                 EditorGUILayout.Space(SectionSpacing);
             }
 
             DrawAddComponentControl();
+        }
+
+        private void InitComponentList()
+        {
+            if (m_componentDefinitions == null)
+            {
+                m_componentList = null;
+                return;
+            }
+
+            m_componentList = new ReorderableList(
+                serializedObject,
+                m_componentDefinitions,
+                draggable: true,
+                displayHeader: false,
+                displayAddButton: false,
+                displayRemoveButton: false
+            )
+            {
+                headerHeight = 0f,
+                footerHeight = 0f,
+                showDefaultBackground = false
+            };
+
+            m_componentList.drawElementBackgroundCallback = (rect, index, isActive, isFocused) => { };
+
+            m_componentList.elementHeightCallback = index =>
+            {
+                if (m_componentDefinitions == null || index < 0 || index >= m_componentDefinitions.arraySize)
+                    return 0f;
+
+                SerializedProperty element = m_componentDefinitions.GetArrayElementAtIndex(index);
+                return EditorGUI.GetPropertyHeight(element, GUIContent.none, true) + SectionSpacing;
+            };
+
+            m_componentList.drawElementCallback = (rect, index, isActive, isFocused) =>
+            {
+                if (m_componentDefinitions == null || index < 0 || index >= m_componentDefinitions.arraySize)
+                    return;
+
+                SerializedProperty element = m_componentDefinitions.GetArrayElementAtIndex(index);
+                float height = EditorGUI.GetPropertyHeight(element, GUIContent.none, true);
+
+                float handleOffset = m_componentList.draggable ? DragHandleWidth : 0f;
+
+                Rect fullRect = new Rect(
+                    rect.x - handleOffset,
+                    rect.y,
+                    rect.width + handleOffset,
+                    height
+                );
+
+                if (handleOffset > 0f)
+                {
+                    // Mask out the default '=' handle behind the card without touching global Editor styles.
+                    Color inspectorBg = EditorGUIUtility.isProSkin
+                        ? new Color32(56, 56, 56, 255)
+                        : new Color32(194, 194, 194, 255);
+                    EditorGUI.DrawRect(new Rect(fullRect.x, fullRect.y, handleOffset, height), inspectorBg);
+                }
+
+                EditorGUI.PropertyField(fullRect, element, GUIContent.none, true);
+            };
+
+            m_componentList.onReorderCallback = list =>
+            {
+                serializedObject.ApplyModifiedProperties();
+                EditorUtility.SetDirty(target);
+            };
         }
 
         private void RefreshComponentDefinitions()

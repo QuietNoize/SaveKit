@@ -1,11 +1,12 @@
 {
     "name": "com.quietnoize.savekit",
     "displayName": "SaveKit",
-    "version": "1.0.3",
+    "version": "1.1.0",
     "unity": "6000.0",
     "license": "MPL-2.0",
     "licensesUrl": "https://github.com/QuietNoize/SaveKit/blob/main/LICENSE",
     "description": "A flexible save system for Unity with scene state serialization and customizable component serializers.",
+    "documentationUrl": "https://github.com/QuietNoize/SaveKit/blob/main/README.md",
     "author": {
         "name": "QuietNoize",
         "url": "https://github.com/QuietNoize"

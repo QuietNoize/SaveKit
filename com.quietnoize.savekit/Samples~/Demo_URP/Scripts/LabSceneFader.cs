@@ -59,16 +59,16 @@ namespace QuietNoize.SaveKit.Samples.URP
         {
             SceneLoader.OnLoadStarted += HandleLoadStarted;
             SceneLoader.OnLoadCompleted += HandleLoadCompleted;
-            SaveManager.OnLoadStarted += HandleLoadStarted;
-            SaveManager.OnLoadCompleted += HandleLoadCompleted;
+            SaveManager.OnOperationStarted += HandleSaveOperationStarted;
+            SaveManager.OnOperationCompleted += HandleSaveOperationCompleted;
         }
 
         private void OnDisable()
         {
             SceneLoader.OnLoadStarted -= HandleLoadStarted;
             SceneLoader.OnLoadCompleted -= HandleLoadCompleted;
-            SaveManager.OnLoadStarted -= HandleLoadStarted;
-            SaveManager.OnLoadCompleted -= HandleLoadCompleted;
+            SaveManager.OnOperationStarted -= HandleSaveOperationStarted;
+            SaveManager.OnOperationCompleted -= HandleSaveOperationCompleted;
         }
 
         private void OnDestroy()
@@ -134,6 +134,18 @@ namespace QuietNoize.SaveKit.Samples.URP
                 m_manualHold = false;
                 m_targetAlpha = 0f;
             }
+        }
+
+        private void HandleSaveOperationStarted(SaveOperation operation)
+        {
+            if (operation == SaveOperation.Load)
+                HandleLoadStarted();
+        }
+
+        private void HandleSaveOperationCompleted(SaveOperation operation, System.Exception _)
+        {
+            if (operation == SaveOperation.Load)
+                HandleLoadCompleted();
         }
 
         private void BuildOverlay()

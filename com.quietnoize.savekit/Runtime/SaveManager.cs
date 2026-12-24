@@ -16,6 +16,20 @@ namespace QuietNoize.SaveKit
     using UnityEngine.SceneManagement;
 
     /// <summary>
+    /// Identifies a public <see cref="SaveManager"/> operation for unified lifecycle events.
+    /// </summary>
+    public enum SaveOperation
+    {
+        Save,
+        Load,
+        Delete,
+        GetSaveFromPath,
+        GetOtherGameSaveFromPath,
+        GetAllSavesFromDirectory,
+        GetAllSavesFromOtherGameDirectory
+    }
+
+    /// <summary>
     /// Provides methods for saving, loading, and restoring game state, including asynchronous operations and snapshot management.
     /// </summary>
     public static class SaveManager
@@ -31,94 +45,23 @@ namespace QuietNoize.SaveKit
         #region Events
 
         /// <summary>
-        /// Invoked when a save operation starts.
+        /// Invoked when a public <see cref="SaveManager"/> operation starts.
         /// </summary>
-        public static event Action OnSaveStarted;
+        public static event Action<SaveOperation> OnOperationStarted;
 
         /// <summary>
-        /// Invoked when a save operation completes.
+        /// Invoked when a public <see cref="SaveManager"/> operation completes.
         /// </summary>
-        public static event Action OnSaveCompleted;
-
-        /// <summary>
-        /// Invoked when a save operation fails.
-        /// </summary>
-        /// <param name="exception">The exception that caused the save operation to fail.</param>
-        public static event Action<Exception> OnSaveFailed;
-
-        /// <summary>
-        /// Invoked when a save operation completes successfully.
-        /// </summary>
-        public static event Action OnSaveSucceeded;
-
-        /// <summary>
-        /// Invoked when a load operation starts.
-        /// </summary>
-        public static event Action OnLoadStarted;
-
-        /// <summary>
-        /// Invoked when a load operation completes.
-        /// </summary>
-        public static event Action OnLoadCompleted;
-
-        /// <summary>
-        /// Invoked when a load operation fails.
-        /// </summary>
-        /// <param name="exception">The exception that caused the load operation to fail.</param>
-        public static event Action<Exception> OnLoadFailed;
-
-        /// <summary>
-        /// Invoked when a load operation completes successfully.
-        /// </summary>
-        public static event Action OnLoadSucceeded;
-
-        /// <summary>
-        /// Invoked when an asynchronous snapshot retrieval operation starts.
-        /// </summary>
-        public static event Action OnGetAllSavesFromDirectoryStarted;
-
-        /// <summary>
-        /// Invoked when an asynchronous snapshot retrieval operation completes.
-        /// </summary>
-        public static event Action OnGetAllSavesFromDirectoryCompleted;
-
-        /// <summary>
-        /// Invoked when an asynchronous snapshot retrieval operation fails.
-        /// </summary>
-        /// <param name="exception">The exception that caused the operation to fail.</param>
-        public static event Action<Exception> OnGetAllSavesFromDirectoryFailed;
-
-        /// <summary>
-        /// Invoked when an asynchronous snapshot retrieval operation completes successfully.
-        /// </summary>
-        public static event Action OnGetAllSavesFromDirectorySucceeded;
-
-        /// <summary>
-        /// Invoked when a delete operation starts.
-        /// </summary>
-        public static event Action OnDeleteStarted;
-
-        /// <summary>
-        /// Invoked when a delete operation completes.
-        /// </summary>
-        public static event Action OnDeleteCompleted;
-
-        /// <summary>
-        /// Invoked when a delete operation fails.
-        /// </summary>
-        /// <param name="exception">The exception that caused the delete operation to fail.</param>
-        public static event Action<Exception> OnDeleteFailed;
-
-        /// <summary>
-        /// Invoked when a delete operation completes successfully.
-        /// </summary>
-        public static event Action OnDeleteSucceeded;
+        /// <param name="operation">The operation that completed.</param>
+        /// <param name="exception">
+        /// The exception that caused the operation to fail, or <c>null</c> if it succeeded.
+        /// </param>
+        public static event Action<SaveOperation, Exception> OnOperationCompleted;
 
         /// <summary>
         /// Invoked when a save file's version differs from the current application version.
         /// </summary>
         public static event Action<string, string> OnVersionMismatch;
-
         #endregion
 
         #region Properties
@@ -233,6 +176,8 @@ namespace QuietNoize.SaveKit
             bool compress,
             object metadata)
         {
+            Exception error = null;
+
             try
             {
                 var reporter = new ProgressReporter(progressHandler);
@@ -244,12 +189,12 @@ namespace QuietNoize.SaveKit
             }
             catch (Exception ex)
             {
-                InvokeEvent(OnSaveFailed, nameof(OnSaveFailed), ex);
+                error = ex;
                 throw;
             }
             finally
             {
-                InvokeEvent(OnSaveCompleted, nameof(OnSaveCompleted));
+                InvokeEvent(OnOperationCompleted, nameof(OnOperationCompleted), SaveOperation.Save, error);
             }
         }
 
@@ -316,6 +261,8 @@ namespace QuietNoize.SaveKit
             Action<float> progressHandler,
             bool ignoreVersionMismatch)
         {
+            Exception error = null;
+
             try
             {
                 var reporter = new ProgressReporter(progressHandler);
@@ -327,12 +274,12 @@ namespace QuietNoize.SaveKit
             }
             catch (Exception ex)
             {
-                InvokeEvent(OnLoadFailed, nameof(OnLoadFailed), ex);
+                error = ex;
                 throw;
             }
             finally
             {
-                InvokeEvent(OnLoadCompleted, nameof(OnLoadCompleted));
+                InvokeEvent(OnOperationCompleted, nameof(OnOperationCompleted), SaveOperation.Load, error);
             }
         }
 
@@ -395,6 +342,8 @@ namespace QuietNoize.SaveKit
             Action<float> progressHandler,
             bool ignoreVersionMismatch)
         {
+            Exception error = null;
+
             try
             {
                 if (string.IsNullOrWhiteSpace(saveInfo.FilePath))
@@ -409,12 +358,12 @@ namespace QuietNoize.SaveKit
             }
             catch (Exception ex)
             {
-                InvokeEvent(OnLoadFailed, nameof(OnLoadFailed), ex);
+                error = ex;
                 throw;
             }
             finally
             {
-                InvokeEvent(OnLoadCompleted, nameof(OnLoadCompleted));
+                InvokeEvent(OnOperationCompleted, nameof(OnOperationCompleted), SaveOperation.Load, error);
             }
         }
 
@@ -432,18 +381,19 @@ namespace QuietNoize.SaveKit
 
             s_isBusy = true;
 
+            Exception error = null;
+
             try
             {
-                InvokeEvent(OnDeleteStarted, nameof(OnDeleteStarted));
+                InvokeEvent(OnOperationStarted, nameof(OnOperationStarted), SaveOperation.Delete);
 
                 SaveFileIO.Delete(pathToFile);
 
-                InvokeEvent(OnDeleteSucceeded, nameof(OnDeleteSucceeded));
                 Log($"Operation '{nameof(DeleteSaveFromPath)}' completed successfully.");
             }
             catch (Exception ex)
             {
-                InvokeEvent(OnDeleteFailed, nameof(OnDeleteFailed), ex);
+                error = ex;
                 LogError($"Operation '{nameof(DeleteSaveFromPath)}' failed.");
                 LogException(ex);
                 throw;
@@ -451,7 +401,7 @@ namespace QuietNoize.SaveKit
             finally
             {
                 s_isBusy = false;
-                InvokeEvent(OnDeleteCompleted, nameof(OnDeleteCompleted));
+                InvokeEvent(OnOperationCompleted, nameof(OnOperationCompleted), SaveOperation.Delete, error);
             }
         }
 
@@ -462,6 +412,8 @@ namespace QuietNoize.SaveKit
         /// <returns>A task representing the asynchronous delete operation.</returns>
         public static async Task DeleteSaveFromPathAsync(string pathToFile)
         {
+            Exception error = null;
+
             try
             {
                 await StartOperation(
@@ -471,12 +423,12 @@ namespace QuietNoize.SaveKit
             }
             catch (Exception ex)
             {
-                InvokeEvent(OnDeleteFailed, nameof(OnDeleteFailed), ex);
+                error = ex;
                 throw;
             }
             finally
             {
-                InvokeEvent(OnDeleteCompleted, nameof(OnDeleteCompleted));
+                InvokeEvent(OnOperationCompleted, nameof(OnOperationCompleted), SaveOperation.Delete, error);
             }
         }
 
@@ -522,7 +474,8 @@ namespace QuietNoize.SaveKit
             return GetSaveInfoForGame(
                 pathToFile,
                 GameIdentity.Identifier,
-                nameof(GetSaveFromPath)
+                nameof(GetSaveFromPath),
+                SaveOperation.GetSaveFromPath
             );
         }
 
@@ -537,14 +490,16 @@ namespace QuietNoize.SaveKit
         /// <see cref="InvalidOperationException"/> when another operation is still running.
         /// </returns>
         /// <remarks>
-        /// Raises none of the <c>OnGetAllSavesFromDirectory</c> events.
+        /// Raises <see cref="OnOperationStarted"/> and <see cref="OnOperationCompleted"/>
+        /// with <see cref="SaveOperation.GetSaveFromPath"/>.
         /// </remarks>
         public static async Task<SaveInfo> GetSaveFromPathAsync(string pathToFile)
         {
             return await GetSaveInfoForGameAsync(
                 pathToFile,
                 GameIdentity.Identifier,
-                nameof(GetSaveFromPathAsync)
+                nameof(GetSaveFromPathAsync),
+                SaveOperation.GetSaveFromPath
             );
         }
 
@@ -588,7 +543,8 @@ namespace QuietNoize.SaveKit
             return GetSaveInfoForGame(
                 pathToFile,
                 gameIdentifier,
-                nameof(GetOtherGameSaveFromPath)
+                nameof(GetOtherGameSaveFromPath),
+                SaveOperation.GetOtherGameSaveFromPath
             );
         }
 
@@ -608,11 +564,25 @@ namespace QuietNoize.SaveKit
 
             s_isBusy = true;
 
+            Exception error = null;
+
             try
             {
+                InvokeEvent(
+                    OnOperationStarted,
+                    nameof(OnOperationStarted),
+                    SaveOperation.GetAllSavesFromDirectory
+                );
+
                 var fileDict = SaveFileIO.ReadAllWithPaths(directoryPath);
                 if (fileDict == null || fileDict.Count == 0)
+                {
+                    Log(
+                        $"Operation '{nameof(GetAllSavesFromDirectory)}' " +
+                        "completed successfully."
+                    );
                     return Array.Empty<SaveInfo>();
+                }
 
                 var results = new List<SaveInfo>(fileDict.Count);
 
@@ -630,6 +600,7 @@ namespace QuietNoize.SaveKit
             }
             catch (Exception ex)
             {
+                error = ex;
                 LogError($"Operation '{nameof(GetAllSavesFromDirectory)}' failed.");
                 LogException(ex);
                 throw;
@@ -637,6 +608,12 @@ namespace QuietNoize.SaveKit
             finally
             {
                 s_isBusy = false;
+                InvokeEvent(
+                    OnOperationCompleted,
+                    nameof(OnOperationCompleted),
+                    SaveOperation.GetAllSavesFromDirectory,
+                    error
+                );
             }
         }
 
@@ -662,6 +639,8 @@ namespace QuietNoize.SaveKit
         {
             var results = new List<SaveInfo>();
 
+            Exception error = null;
+
             try
             {
                 var reporter = new ProgressReporter(progressHandler);
@@ -673,36 +652,29 @@ namespace QuietNoize.SaveKit
                         reporter,
                         results,
                         () => InvokeEvent(
-                            OnGetAllSavesFromDirectoryStarted,
-                            nameof(OnGetAllSavesFromDirectoryStarted)
+                            OnOperationStarted,
+                            nameof(OnOperationStarted),
+                            SaveOperation.GetAllSavesFromDirectory
                         )
                     ),
                     () => Task.FromResult(results.ToArray())
-                );
-
-                InvokeEvent(
-                    OnGetAllSavesFromDirectorySucceeded,
-                    nameof(OnGetAllSavesFromDirectorySucceeded)
                 );
 
                 return snapshots;
             }
             catch (Exception ex)
             {
-                InvokeEvent(
-                    OnGetAllSavesFromDirectoryFailed,
-                    nameof(OnGetAllSavesFromDirectoryFailed),
-                    ex
-                );
-
+                error = ex;
                 LogException(ex);
                 throw;
             }
             finally
             {
                 InvokeEvent(
-                    OnGetAllSavesFromDirectoryCompleted,
-                    nameof(OnGetAllSavesFromDirectoryCompleted)
+                    OnOperationCompleted,
+                    nameof(OnOperationCompleted),
+                    SaveOperation.GetAllSavesFromDirectory,
+                    error
                 );
             }
         }
@@ -720,7 +692,8 @@ namespace QuietNoize.SaveKit
         /// </returns>
         /// <remarks>
         /// See <see cref="GetOtherGameSaveFromPath"/> for how the metadata is restored.
-        /// Raises none of the <c>OnGetAllSavesFromDirectory</c> events.
+        /// Raises <see cref="OnOperationStarted"/> and <see cref="OnOperationCompleted"/>
+        /// with <see cref="SaveOperation.GetOtherGameSaveFromPath"/>.
         /// </remarks>
         public static async Task<SaveInfo> GetOtherGameSaveFromPathAsync(
             string pathToFile,
@@ -729,7 +702,8 @@ namespace QuietNoize.SaveKit
             return await GetSaveInfoForGameAsync(
                 pathToFile,
                 gameIdentifier,
-                nameof(GetOtherGameSaveFromPathAsync)
+                nameof(GetOtherGameSaveFromPathAsync),
+                SaveOperation.GetOtherGameSaveFromPath
             );
         }
 
@@ -757,7 +731,8 @@ namespace QuietNoize.SaveKit
             return GetAllSavesForGame(
                 directoryPath,
                 gameIdentifier,
-                nameof(GetAllSavesFromOtherGameDirectory)
+                nameof(GetAllSavesFromOtherGameDirectory),
+                SaveOperation.GetAllSavesFromOtherGameDirectory
             );
         }
 
@@ -778,7 +753,8 @@ namespace QuietNoize.SaveKit
         /// <remarks>
         /// See <see cref="GetAllSavesFromOtherGameDirectory"/> for which files are skipped and
         /// <see cref="GetOtherGameSaveFromPath"/> for how the metadata is restored.
-        /// Raises none of the <c>OnGetAllSavesFromDirectory</c> events.
+        /// Raises <see cref="OnOperationStarted"/> and <see cref="OnOperationCompleted"/>
+        /// with <see cref="SaveOperation.GetAllSavesFromOtherGameDirectory"/>.
         /// </remarks>
         public static async Task<SaveInfo[]> GetAllSavesFromOtherGameDirectoryAsync(
             string directoryPath,
@@ -786,18 +762,45 @@ namespace QuietNoize.SaveKit
             Action<float> progressHandler = null)
         {
             var results = new List<SaveInfo>();
-            var reporter = new ProgressReporter(progressHandler);
+            Exception error = null;
 
-            return await StartOperation<SaveInfo[]>(
-                nameof(GetAllSavesFromOtherGameDirectoryAsync),
-                GetAllSavesForGameAsyncRoutine(
-                    directoryPath,
-                    gameIdentifier,
-                    reporter,
-                    results
-                ),
-                () => Task.FromResult(results.ToArray())
-            );
+            try
+            {
+                var reporter = new ProgressReporter(progressHandler);
+
+                SaveInfo[] snapshots = await StartOperation<SaveInfo[]>(
+                    nameof(GetAllSavesFromOtherGameDirectoryAsync),
+                    GetAllSavesForGameAsyncRoutine(
+                        directoryPath,
+                        gameIdentifier,
+                        reporter,
+                        results,
+                        () => InvokeEvent(
+                            OnOperationStarted,
+                            nameof(OnOperationStarted),
+                            SaveOperation.GetAllSavesFromOtherGameDirectory
+                        )
+                    ),
+                    () => Task.FromResult(results.ToArray())
+                );
+
+                return snapshots;
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+                LogException(ex);
+                throw;
+            }
+            finally
+            {
+                InvokeEvent(
+                    OnOperationCompleted,
+                    nameof(OnOperationCompleted),
+                    SaveOperation.GetAllSavesFromOtherGameDirectory,
+                    error
+                );
+            }
         }
 
         #endregion
@@ -892,7 +895,7 @@ namespace QuietNoize.SaveKit
             bool compress,
             object metadata)
         {
-            InvokeEvent(OnSaveStarted, nameof(OnSaveStarted));
+            InvokeEvent(OnOperationStarted, nameof(OnOperationStarted), SaveOperation.Save);
 
             string[] activeSceneNames = SceneLoader.GetLoadedSceneNames(true);
 
@@ -914,7 +917,6 @@ namespace QuietNoize.SaveKit
             Task writeTask = SaveFileIO.WriteAsync(json, pathToFile, compress);
             yield return writeTask;
 
-            InvokeEvent(OnSaveSucceeded, nameof(OnSaveSucceeded));
             reporter.Complete();
         }
 
@@ -927,7 +929,7 @@ namespace QuietNoize.SaveKit
             ProgressReporter reporter,
             bool ignoreVersionMismatch)
         {
-            InvokeEvent(OnLoadStarted, nameof(OnLoadStarted));
+            InvokeEvent(OnOperationStarted, nameof(OnOperationStarted), SaveOperation.Load);
 
             Task<string> readTask = SaveFileIO.ReadAsync(pathToFile);
             yield return readTask;
@@ -988,7 +990,6 @@ namespace QuietNoize.SaveKit
                 )
             );
 
-            InvokeEvent(OnLoadSucceeded, nameof(OnLoadSucceeded));
             reporter.Complete();
         }
 
@@ -1037,12 +1038,16 @@ namespace QuietNoize.SaveKit
         private static SaveInfo GetSaveInfoForGame(
             string pathToFile,
             string gameIdentifier,
-            string operationName)
+            string operationName,
+            SaveOperation operation)
         {
             Log($"Starting operation '{operationName}'.");
+            Exception error = null;
 
             try
             {
+                InvokeEvent(OnOperationStarted, nameof(OnOperationStarted), operation);
+
                 ThrowIfSaveFileMissing(pathToFile);
 
                 SaveInfo saveInfo = ReadSaveInfo(
@@ -1056,35 +1061,59 @@ namespace QuietNoize.SaveKit
             }
             catch (Exception ex)
             {
+                error = ex;
                 LogError($"Operation '{operationName}' failed.");
                 LogException(ex);
                 throw;
             }
+            finally
+            {
+                InvokeEvent(OnOperationCompleted, nameof(OnOperationCompleted), operation, error);
+            }
         }
 
-        private static Task<SaveInfo> GetSaveInfoForGameAsync(
+        private static async Task<SaveInfo> GetSaveInfoForGameAsync(
             string pathToFile,
             string gameIdentifier,
-            string operationName)
+            string operationName,
+            SaveOperation operation)
         {
             SaveInfo result = default;
+            Exception error = null;
 
-            return StartOperation<SaveInfo>(
-                operationName,
-                GetSaveInfoForGameAsyncRoutine(
-                    pathToFile,
-                    gameIdentifier,
-                    saveInfo => result = saveInfo
-                ),
-                () => Task.FromResult(result)
-            );
+            try
+            {
+                return await StartOperation<SaveInfo>(
+                    operationName,
+                    GetSaveInfoForGameAsyncRoutine(
+                        pathToFile,
+                        gameIdentifier,
+                        info => result = info,
+                        () => InvokeEvent(OnOperationStarted, nameof(OnOperationStarted), operation)
+                    ),
+                    () => Task.FromResult(result)
+                );
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+                LogException(ex);
+                throw;
+            }
+            finally
+            {
+                InvokeEvent(OnOperationCompleted, nameof(OnOperationCompleted), operation, error);
+            }
         }
 
         private static IEnumerator GetSaveInfoForGameAsyncRoutine(
             string pathToFile,
             string gameIdentifier,
-            Action<SaveInfo> setResult)
+            Action<SaveInfo> setResult,
+            Action onStarted = null)
         {
+            onStarted?.Invoke();
+
             ThrowIfSaveFileMissing(pathToFile);
 
             Task<string> readTask = SaveFileIO.ReadAsync(pathToFile);
@@ -1096,15 +1125,22 @@ namespace QuietNoize.SaveKit
         private static SaveInfo[] GetAllSavesForGame(
             string directoryPath,
             string gameIdentifier,
-            string operationName)
+            string operationName,
+            SaveOperation operation)
         {
             Log($"Starting operation '{operationName}'.");
+            Exception error = null;
 
             try
             {
+                InvokeEvent(OnOperationStarted, nameof(OnOperationStarted), operation);
+
                 var fileDict = SaveFileIO.ReadAllWithPaths(directoryPath);
                 if (fileDict == null || fileDict.Count == 0)
+                {
+                    Log($"Operation '{operationName}' completed successfully.");
                     return Array.Empty<SaveInfo>();
+                }
 
                 var results = new List<SaveInfo>(fileDict.Count);
 
@@ -1119,9 +1155,14 @@ namespace QuietNoize.SaveKit
             }
             catch (Exception ex)
             {
+                error = ex;
                 LogError($"Operation '{operationName}' failed.");
                 LogException(ex);
                 throw;
+            }
+            finally
+            {
+                InvokeEvent(OnOperationCompleted, nameof(OnOperationCompleted), operation, error);
             }
         }
 
@@ -1129,8 +1170,11 @@ namespace QuietNoize.SaveKit
             string directoryPath,
             string gameIdentifier,
             ProgressReporter reporter,
-            List<SaveInfo> results)
+            List<SaveInfo> results,
+            Action onStarted = null)
         {
+            onStarted?.Invoke();
+
             Task<Dictionary<string, string>> readAllTask =
                 SaveFileIO.ReadAllWithPathsAsync(directoryPath);
 
@@ -1239,7 +1283,7 @@ namespace QuietNoize.SaveKit
 
         private static IEnumerator DeleteSaveFromPathAsyncRoutine(string pathToFile)
         {
-            InvokeEvent(OnDeleteStarted, nameof(OnDeleteStarted));
+            InvokeEvent(OnOperationStarted, nameof(OnOperationStarted), SaveOperation.Delete);
 
             Task<bool> deleteTask = SaveFileIO.DeleteAsync(pathToFile);
 
@@ -1253,7 +1297,6 @@ namespace QuietNoize.SaveKit
                 throw deleteTask.Exception?.InnerException ?? deleteTask.Exception;
             }
 
-            InvokeEvent(OnDeleteSucceeded, nameof(OnDeleteSucceeded));
         }
 
         #endregion
@@ -2098,16 +2141,16 @@ namespace QuietNoize.SaveKit
 
         #region Event Helpers
 
-        private static void InvokeEvent(Action callback, string eventName)
+        private static void InvokeEvent<T>(Action<T> callback, string eventName, T obj)
         {
             if (callback == null)
                 return;
 
-            foreach (Action handler in callback.GetInvocationList())
+            foreach (Action<T> handler in callback.GetInvocationList())
             {
                 try
                 {
-                    handler.Invoke();
+                    handler.Invoke(obj);
                 }
                 catch (Exception exception)
                 {
@@ -2119,16 +2162,20 @@ namespace QuietNoize.SaveKit
             }
         }
 
-        private static void InvokeEvent<T>(Action<T> callback, string eventName, T obj)
+        private static void InvokeEvent<T1, T2>(
+            Action<T1, T2> callback,
+            string eventName,
+            T1 arg1,
+            T2 arg2)
         {
             if (callback == null)
                 return;
 
-            foreach (Action<T> handler in callback.GetInvocationList())
+            foreach (Action<T1, T2> handler in callback.GetInvocationList())
             {
                 try
                 {
-                    handler.Invoke(obj);
+                    handler.Invoke(arg1, arg2);
                 }
                 catch (Exception exception)
                 {
