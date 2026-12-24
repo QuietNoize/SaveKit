@@ -21,10 +21,8 @@ namespace QuietNoize.SaveKit.Samples.BuiltIn
             SaveManager.OnOperationStarted += HandleOperationStarted;
             SaveManager.OnOperationCompleted += HandleOperationCompleted;
             SaveManager.OnVersionMismatch += HandleVersionMismatch;
-            SceneLoader.OnLoadStarted += HandleSceneLoadStarted;
-            SceneLoader.OnLoadCompleted += HandleSceneLoadCompleted;
-            SceneLoader.OnLoadAdditiveCompleted += HandleAdditiveCompleted;
-            SceneLoader.OnUnloadAdditiveCompleted += HandleUnloadCompleted;
+            SceneLoader.OnOperationStarted += HandleSceneOperationStarted;
+            SceneLoader.OnOperationCompleted += HandleSceneOperationCompleted;
         }
 
         private void OnDisable()
@@ -32,10 +30,8 @@ namespace QuietNoize.SaveKit.Samples.BuiltIn
             SaveManager.OnOperationStarted -= HandleOperationStarted;
             SaveManager.OnOperationCompleted -= HandleOperationCompleted;
             SaveManager.OnVersionMismatch -= HandleVersionMismatch;
-            SceneLoader.OnLoadStarted -= HandleSceneLoadStarted;
-            SceneLoader.OnLoadCompleted -= HandleSceneLoadCompleted;
-            SceneLoader.OnLoadAdditiveCompleted -= HandleAdditiveCompleted;
-            SceneLoader.OnUnloadAdditiveCompleted -= HandleUnloadCompleted;
+            SceneLoader.OnOperationStarted -= HandleSceneOperationStarted;
+            SceneLoader.OnOperationCompleted -= HandleSceneOperationCompleted;
         }
 
         public void Log(string msg)
@@ -78,9 +74,27 @@ namespace QuietNoize.SaveKit.Samples.BuiltIn
         }
 
         private void HandleVersionMismatch(string s, string c) => Log($"Version mismatch ({s} -> {c})");
-        private void HandleSceneLoadStarted() => Log("Scene transition started");
-        private void HandleSceneLoadCompleted() => Log("Scene transition completed");
-        private void HandleAdditiveCompleted() => Log("Additive room loaded");
-        private void HandleUnloadCompleted() => Log("Additive room unloaded");
+        private void HandleSceneOperationStarted(SceneOperation operation)
+        {
+            if (operation == SceneOperation.LoadScene || operation == SceneOperation.LoadSceneGroup)
+                Log("Scene transition started");
+        }
+
+        private void HandleSceneOperationCompleted(SceneOperation operation, Exception ex)
+        {
+            switch (operation)
+            {
+                case SceneOperation.LoadScene:
+                case SceneOperation.LoadSceneGroup:
+                    Log("Scene transition completed");
+                    break;
+                case SceneOperation.LoadSceneAdditive:
+                    Log("Additive room loaded");
+                    break;
+                case SceneOperation.UnloadSceneAdditive:
+                    Log("Additive room unloaded");
+                    break;
+            }
+        }
     }
 }

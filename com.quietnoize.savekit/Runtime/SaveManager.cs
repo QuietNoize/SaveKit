@@ -73,6 +73,24 @@ namespace QuietNoize.SaveKit
 
         #endregion
 
+        #region Initialization
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            s_runner = null;
+            s_sceneSnapshots = new();
+            s_currentTask = null;
+            s_currentOperationName = null;
+            s_isBusy = false;
+
+            OnOperationStarted = null;
+            OnOperationCompleted = null;
+            OnVersionMismatch = null;
+        }
+
+        #endregion
+
         #region Public API
 
         #region Save API
