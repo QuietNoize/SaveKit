@@ -13,6 +13,13 @@ namespace QuietNoize.SaveKit.Internal.Identity
         internal static string Name => Application.productName;
         internal static string Version => Application.version;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            s_asset = null;
+            s_missingAssetReported = false;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Initialize()
         {

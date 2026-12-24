@@ -43,6 +43,12 @@ namespace QuietNoize.SaveKit.Identification
         protected abstract bool IsIdAssigned { get; }
         protected virtual bool CanGenerateId { get; } = true;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            s_pool.Clear();
+        }
+
         protected virtual void Awake()
         {
             BuildChildIdDict();

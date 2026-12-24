@@ -62,6 +62,21 @@ namespace QuietNoize.SaveKit
 
         #endregion
 
+        #region Initialization
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            s_sceneTransitionDepth = 0;
+            s_isBusy = false;
+            s_currentOperationName = null;
+
+            OnOperationStarted = null;
+            OnOperationCompleted = null;
+        }
+
+        #endregion
+
         #region Public API
 
         /// <summary>

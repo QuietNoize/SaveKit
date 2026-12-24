@@ -10,6 +10,13 @@ namespace QuietNoize.SaveKit.Internal.ReferenceManagement
 
         internal static AssetRefRegistry Registry => GetRegistry();
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            s_registry = null;
+            s_missingRegistryReported = false;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Initialize()
         {

@@ -57,16 +57,16 @@ namespace QuietNoize.SaveKit.Samples.URP
 
         private void OnEnable()
         {
-            SceneLoader.OnLoadStarted += HandleLoadStarted;
-            SceneLoader.OnLoadCompleted += HandleLoadCompleted;
+            SceneLoader.OnOperationStarted += HandleSceneOperationStarted;
+            SceneLoader.OnOperationCompleted += HandleSceneOperationCompleted;
             SaveManager.OnOperationStarted += HandleSaveOperationStarted;
             SaveManager.OnOperationCompleted += HandleSaveOperationCompleted;
         }
 
         private void OnDisable()
         {
-            SceneLoader.OnLoadStarted -= HandleLoadStarted;
-            SceneLoader.OnLoadCompleted -= HandleLoadCompleted;
+            SceneLoader.OnOperationStarted -= HandleSceneOperationStarted;
+            SceneLoader.OnOperationCompleted -= HandleSceneOperationCompleted;
             SaveManager.OnOperationStarted -= HandleSaveOperationStarted;
             SaveManager.OnOperationCompleted -= HandleSaveOperationCompleted;
         }
@@ -140,6 +140,18 @@ namespace QuietNoize.SaveKit.Samples.URP
         {
             if (operation == SaveOperation.Load)
                 HandleLoadStarted();
+        }
+
+        private void HandleSceneOperationStarted(SceneOperation operation)
+        {
+            if (operation == SceneOperation.LoadScene || operation == SceneOperation.LoadSceneGroup)
+                HandleLoadStarted();
+        }
+
+        private void HandleSceneOperationCompleted(SceneOperation operation, System.Exception _)
+        {
+            if (operation == SceneOperation.LoadScene || operation == SceneOperation.LoadSceneGroup)
+                HandleLoadCompleted();
         }
 
         private void HandleSaveOperationCompleted(SaveOperation operation, System.Exception _)
